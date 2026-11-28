@@ -7,6 +7,7 @@ import {
   normalizeBlueprint,
   SHARED_BLUEPRINT_SCHEMA_URL,
 } from "../src/shared/blueprint.js";
+import { validateBlueprintSchema } from "../src/shared/blueprint-schema.js";
 import { resolveCatalogRelease } from "../src/shared/omeka-catalog.js";
 
 // The shared Omeka S blueprint format (omeka-s-contrib/omeka-s-blueprints, v0).
@@ -119,6 +120,15 @@ describe("install and x-playground", () => {
       email: "boss@example.com",
       password: "secret",
     });
+  });
+
+  it("accepts install.source and ignores it: the core comes from a bundle", () => {
+    const withSource = {
+      ...blueprint,
+      install: { ...blueprint.install, source: "./core/omeka-s-4.1.1.zip" },
+    };
+    assert.deepEqual(validateBlueprintSchema(withSource), []);
+    assert.deepEqual(normalize(withSource), normalize(blueprint));
   });
 
   it("takes the admin password from the configuration when install.admin has none", () => {

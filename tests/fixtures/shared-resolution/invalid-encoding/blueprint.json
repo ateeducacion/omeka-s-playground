@@ -1,0 +1,13 @@
+{
+    "$schema": "../../../assets/schema/blueprint-schema.json",
+    "files": [
+        { "source": "./100%.pdf", "destination": "files/i0.pdf" },
+        { "source": "./a%zz.pdf", "destination": "files/i1.pdf" },
+        { "source": "./a%FF.pdf", "destination": "files/i2.pdf" },
+        { "source": "./a%C3.pdf", "destination": "files/i3.pdf" },
+        { "source": "./a%0A.pdf", "destination": "files/i4.pdf" },
+        { "source": "./a\u0001.pdf", "destination": "files/i5.pdf" },
+        { "source": "./Report #3.json", "destination": "files/i6.pdf" },
+        { "source": "./a?b.json", "destination": "files/i7.pdf" }
+    ]
+}

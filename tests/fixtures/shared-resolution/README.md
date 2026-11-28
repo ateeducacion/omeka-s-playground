@@ -16,10 +16,12 @@ and `pointer` a JSON pointer to a string in it. `resolved` is one of:
 - `{ "repository": "<host>/<path>", "ref": "<ref>" | null }`: a git repository;
 - `{ "repository": "<host>/<path>", "ref": "<ref>" | null, "path": "<path in repo>" }`: a file in a git repository;
 - `{ "error": "outside-root" }`: a relative path leaves the root;
-- `{ "error": "outside-repository" }`: a repository source (a git source or an `https://` repository
+- `{ "error": "outside-repository" }`: a repository source (a git source or an `http(s)://` repository
   URL) has a `..` segment, also percent-encoded, in its owner, group, repository, ref or path, as
   written;
-- `{ "error": "encoded-separator" }`: a segment of a relative path decodes to `/` or `\`.
+- `{ "error": "encoded-separator" }`: a segment of a relative path decodes to `/` or `\`;
+- `{ "error": "invalid-encoding" }`: a relative path has a `%` without two hex digits, escapes that
+  don't decode to UTF-8, a control character (written or encoded), or an unencoded `#` or `?`.
 
 A case holds only results or only errors. A consumer tests every entry of `expected.json` on its
 own: it resolves each source separately, or loads the case once per error entry with the other
