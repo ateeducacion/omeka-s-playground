@@ -1,0 +1,10 @@
+[
+    { "in": "blueprint.json", "pointer": "/files/0/source", "resolved": { "error": "invalid-encoding" } },
+    { "in": "blueprint.json", "pointer": "/files/1/source", "resolved": { "error": "invalid-encoding" } },
+    { "in": "blueprint.json", "pointer": "/files/2/source", "resolved": { "error": "invalid-encoding" } },
+    { "in": "blueprint.json", "pointer": "/files/3/source", "resolved": { "error": "invalid-encoding" } },
+    { "in": "blueprint.json", "pointer": "/files/4/source", "resolved": { "error": "invalid-encoding" } },
+    { "in": "blueprint.json", "pointer": "/files/5/source", "resolved": { "error": "invalid-encoding" } },
+    { "in": "blueprint.json", "pointer": "/files/6/source", "resolved": { "error": "invalid-encoding" } },
+    { "in": "blueprint.json", "pointer": "/files/7/source", "resolved": { "error": "invalid-encoding" } }
+]

@@ -42,8 +42,8 @@ The most important top-level properties are:
 | --- | --- | --- |
 | `$schema` | Editor/schema reference | `https://omeka-s-contrib.github.io/omeka-s-blueprints/schema/v0/blueprint-schema.json` |
 | `meta` | Human-readable metadata | Good place for title, author, and description |
-| `preferredVersions` | Informational runtime targets | Useful for intent, not a strict installer lockfile |
-| `install` | Install values | `title`, `locale`, `timezone`, and the first administrator in `admin` (`name`, `email`, `password`) |
+| `preferredVersions` | PHP and Omeka S versions the blueprint was written for | `omeka` picks the bundled runtime when the URL does not |
+| `install` | Install values | `title`, `locale`, `timezone`, and the first administrator in `admin` (`name`, `email`, `password`); `source` is ignored |
 | `settings` | Global Omeka settings | Setting id → value, or a list of such maps merged in order; see [Global settings](#global-settings) |
 | `users` | Omeka users to create | Each may carry `settings`; `install.admin` goes first; a user without `role` is an `author` and one without `password` gets the configured admin password; when no `install.admin` or `global_admin` user is declared, the configured administrator goes first |
 | `themes` | Themes to install | See [Add-on sources](#add-on-sources) |
@@ -388,6 +388,7 @@ They must stay inside a root folder, as the shared format requires: `../` may go
 The root is the folder of the blueprint URL. A file imported by an absolute URL (or a `gh:`/`gl:` reference) is its own root, and so is every file it imports by a relative path.
 A blueprint without a URL has no root to check (see below).
 A `gh:`/`gl:` reference or a `…/blob/…` URL cannot leave its repository: a `.` or `..` segment in it stops the boot.
+A relative path is a URL reference: write `%`, `#` and `?` encoded (`Report%20%233.json`). A `%` without two hex digits, an escape that is not UTF-8 (`%FF`), a control character (written or encoded), an unencoded `#` or `?`, and an encoded `/` or `\` (`%2F`, `%5C`) stop the boot.
 
 | Where | Relative to |
 | --- | --- |
@@ -521,7 +522,7 @@ What the Playground does with each top-level key of the shared format (`v0`):
 | --- | --- | --- |
 | `$schema` | Supported | Selects strict validation for the shared schema |
 | `meta`, `preferredVersions` | Supported | `preferredVersions` picks the runtime when the URL does not; reloading the same blueprint keeps the tab's runtime, such as one restored by Import |
-| `install` | Supported | `install.admin` is the first user and the autologin account; without one, the configured administrator is |
+| `install` | Supported | `install.admin` is the first user and the autologin account; without one, the configured administrator is. `install.source` is ignored: Omeka S boots from a prebuilt bundle, picked by `preferredVersions.omeka` |
 | `modules`, `themes` | Supported | ZIP URL, local ZIP, GitHub and omeka.org catalog sources; other git hosts and schemes are rejected |
 | `files` | Supported | |
 | `vocabularies` | Supported | All fields; see [Vocabularies](#vocabularies) |

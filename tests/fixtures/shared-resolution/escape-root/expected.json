@@ -1,4 +1,5 @@
 [
+    { "in": "blueprint.json", "pointer": "/install/source", "resolved": { "error": "outside-root" } },
     { "in": "blueprint.json", "pointer": "/files/0/source", "resolved": { "error": "outside-root" } },
     { "in": "blueprint.json", "pointer": "/files/1/source", "resolved": { "error": "outside-root" } },
     { "in": "blueprint.json", "pointer": "/files/2/source", "resolved": { "error": "outside-root" } },

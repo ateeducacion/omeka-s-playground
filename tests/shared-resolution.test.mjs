@@ -15,7 +15,13 @@ const ERRORS = {
   "outside-root": "is outside the blueprint folder",
   "outside-repository": "which would leave its repository",
   "encoded-separator": 'has an encoded "/" or "\\"',
+  "invalid-encoding": "has an invalid encoding",
 };
+// The Playground boots prebuilt bundles and ignores install.source (support
+// matrix), and downloads GitHub repositories only: it skips those rows, as the
+// shared fixtures allow for a form a consumer does not support.
+const IGNORED_POINTERS = ["/install/source"];
+const OTHER_GIT_URL = /^https?:\/\/(?!github\.com\/).*\.git(?:#|$)/iu;
 // A file in a repository, as the raw URL the Playground downloads.
 function rawUrl({ repository, ref, path }) {
   const [host, ...rest] = repository.split("/");
@@ -86,7 +92,21 @@ describe("shared resolution fixtures", () => {
           fetchJson: async (url) => documents[url],
         });
       // Each error on its own: the other erroneous values become harmless.
-      const errors = expected.filter(({ resolved: want }) => want.error);
+      // install.source stays in the documents: ignoring it is the point.
+      const otherGit = ({ in: file, pointer }) =>
+        OTHER_GIT_URL.test(
+          getPointer(documents[new URL(file, base).href], pointer),
+        );
+      for (const { in: file, pointer } of expected.filter(otherGit)) {
+        setPointer(documents[new URL(file, base).href], pointer, "./ok.zip");
+      }
+      const tested = expected.filter(
+        (entry) =>
+          !IGNORED_POINTERS.includes(entry.pointer) &&
+          getPointer(documents[new URL(entry.in, base).href], entry.pointer) !==
+            "./ok.zip",
+      );
+      const errors = tested.filter(({ resolved: want }) => want.error);
       for (const { in: file, pointer, resolved: want } of errors) {
         assert.ok(ERRORS[want.error], `unknown error ${want.error}`);
         const own = structuredClone(documents);
@@ -125,17 +145,22 @@ describe("shared resolution fixtures", () => {
         want.repository &&
         !want.path &&
         !want.repository.startsWith("github.com/");
-      for (const { in: file, pointer } of expected.filter(unsupported)) {
+      for (const { in: file, pointer } of tested.filter(unsupported)) {
         setPointer(documents[new URL(file, base).href], pointer, "./ok.zip");
       }
       const blueprint = await resolve();
       const normalized = normalizeBlueprint(blueprint, config);
       const resolved = [...strings(blueprint), ...strings(normalized)];
       const addonUrls = normalized.modules.map((module) => module.source?.url);
-      for (const { in: file, pointer, resolved: want } of expected) {
+      for (const { in: file, pointer, resolved: want } of tested) {
         const where = `${file}${pointer}`;
         if (!want.repository && (want.path || want.url)) {
-          const url = want.url || new URL(want.path, base).href;
+          const url =
+            want.url ||
+            new URL(
+              want.path.split("/").map(encodeURIComponent).join("/"),
+              base,
+            ).href;
           assert.ok(resolved.includes(url), `${where}: ${url}`);
         } else if (want.repository && want.path) {
           const url = rawUrl(want);

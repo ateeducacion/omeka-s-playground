@@ -167,6 +167,25 @@ function resolveTarget(reference, baseUrl, rootFolder) {
       `"${text}" has an encoded "/" or "\\" (%2F or %5C) in a segment; write the separator itself.`,
     );
   }
+  // Shared invalid-encoding: decodeURIComponent throws on a malformed escape
+  // or one that is not UTF-8; # and ? must be encoded, and no control
+  // character may appear, written or encoded.
+  if (!raw && !URI_SCHEME.test(text)) {
+    let decoded = null;
+    try {
+      decoded = decodeURIComponent(text);
+    } catch {}
+    if (
+      decoded === null ||
+      /[#?]/u.test(text) ||
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it rejects
+      /[\x00-\x1F\x7F]/u.test(decoded)
+    ) {
+      throw new BlueprintImportError(
+        `"${text}" has an invalid encoding: encode %, # and ? (%25, %23, %3F) and use no control characters.`,
+      );
+    }
+  }
   let url;
   try {
     url = raw
