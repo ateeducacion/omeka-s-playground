@@ -56,7 +56,7 @@ The most important top-level properties are:
 | `sites` | One or more public sites with per-site permissions | One is the default |
 | `x-playground` | Browser runtime settings | `landingPage`, `login`, `debug`, `phpConstants`; see [Playground settings](#playground-settings-x-playground) |
 
-Every list except `sites` can also hold [`$import`](#imports-import) entries.
+Every list can also hold [`$import`](#imports-import) entries.
 
 ## Playground settings (`x-playground`)
 
@@ -379,7 +379,7 @@ Any entry of `modules`, `themes`, `files`, `vocabularies`, `resourceTemplates`, 
 - Absolute paths (`/…`, `\\…`, `C:\…`) and `file:` URLs are rejected, as in Omeka-S-Cli, in `$import` and in the `source` of `files`, `vocabularies`, `resourceTemplates` and add-on entries, whether or not the blueprint has a URL. Other schemes (`data:`, …) are rejected too.
 - Imported files are fetched by the browser, like `?blueprint-url=` itself, so their host must allow CORS (GitHub raw files do).
 - A failed download, a file that is not JSON, or a file that is not a list or an object stops the boot with the file's URL. When the blueprint declares the shared `$schema`, every imported file is also validated against the schema of its list.
-- `sites` takes `$import` as in Omeka-S-Cli 0.18, although the shared `v0` schema does not list it yet: imported sites are checked against the schema's site definition. An `$import` anywhere else (such as a settings map) is rejected instead of being ignored.
+- An `$import` outside a list or the settings list (such as inside a settings map) is rejected instead of being ignored.
 
 ### Relative paths
 
@@ -500,7 +500,7 @@ When a list (after imports) holds two entries for the same thing, they collapse 
 
 Here `Common` keeps the place and the `state` the imported file gave it, and only its version changes.
 
-These rules are what Omeka-S-Cli 0.18 implements and what [omeka-s-contrib/omeka-s-blueprints#10](https://github.com/omeka-s-contrib/omeka-s-blueprints/issues/10) proposes. The published `v0` specification only says that the later entry applies, so they may still change; the table lives in `ENTRY_IDENTITY` (`src/shared/blueprint.js`).
+These are the rules of the shared format ([omeka-s-contrib/omeka-s-blueprints#25](https://github.com/omeka-s-contrib/omeka-s-blueprints/pull/25)), as Omeka-S-Cli implements them; the table lives in `ENTRY_IDENTITY` (`src/shared/blueprint.js`).
 
 ## Schema validation
 

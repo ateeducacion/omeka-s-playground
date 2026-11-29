@@ -60,7 +60,7 @@
         "users": { "$ref": "#/$defs/userList" },
         "itemSets": { "$ref": "#/$defs/itemSetList" },
         "items": { "$ref": "#/$defs/itemList" },
-        "sites": { "type": "array", "items": { "$ref": "#/$defs/site" } }
+        "sites": { "$ref": "#/$defs/siteList" }
     },
     "patternProperties": {
         "^x-": {
@@ -317,6 +317,15 @@
                     "description": "Per-user settings written to user_setting (e.g. limit_to_granted_sites).",
                     "additionalProperties": true
                 }
+            }
+        },
+        "siteList": {
+            "type": "array",
+            "items": {
+                "oneOf": [
+                    { "$ref": "#/$defs/site" },
+                    { "$ref": "#/$defs/reference" }
+                ]
             }
         },
         "userList": {

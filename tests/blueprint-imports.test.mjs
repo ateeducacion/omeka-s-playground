@@ -855,12 +855,12 @@ describe("sites (Omeka-S-Cli 0.18)", () => {
     );
   });
 
-  it("checks imported sites against the site definition of the schema", async () => {
+  it("checks imported sites against the site list of the schema", async () => {
     await assert.rejects(
       load(shared({ sites: [{ $import: "sites.json" }] }), {
         "https://example.org/repo/sites.json": [{ slug: "no-title" }],
       }),
-      /Imported sites document https:\/\/example\.org\/repo\/sites\.json does not match the shared blueprint schema: \/0\/ must have required property 'title'/u,
+      /Imported sites document https:\/\/example\.org\/repo\/sites\.json does not match the shared blueprint schema: \/0 must have required property 'title'/u,
     );
   });
 });

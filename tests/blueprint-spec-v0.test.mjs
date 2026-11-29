@@ -131,6 +131,13 @@ describe("install and x-playground", () => {
     assert.deepEqual(normalize(withSource), normalize(blueprint));
   });
 
+  it("accepts $import in sites, as in the other lists", () => {
+    assert.deepEqual(
+      validateBlueprintSchema({ sites: [{ $import: "./sites.json" }] }),
+      [],
+    );
+  });
+
   it("takes the admin password from the configuration when install.admin has none", () => {
     const result = normalize({ install: { admin: { email: "a@b.c" } } });
     assert.equal(result.users[0].password, "admin");
