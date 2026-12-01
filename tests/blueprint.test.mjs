@@ -206,6 +206,70 @@ describe("normalizeBlueprint", () => {
     assert.equal(warn.mock.callCount(), 0);
   });
 
+  it("merges only on a field the entry gives that identifies the record", () => {
+    const result = normalizeBlueprint(
+      {
+        files: [
+          {
+            source: "https://e.org/a.zip",
+            destination: "themes",
+            extract: true,
+          },
+          {
+            source: "https://e.org/b.zip",
+            destination: "themes",
+            extract: true,
+          },
+        ],
+        resourceTemplates: [
+          { source: "https://e.org/t.json" },
+          { source: "https://e.org/t.json" },
+        ],
+        sites: [{ title: "Same" }, { title: "Same" }],
+      },
+      baseConfig,
+    );
+    // files have no identity; a template merges on label and a site on slug only
+    assert.equal(result.files.length, 2);
+    assert.equal(result.resourceTemplates.length, 2);
+    assert.equal(result.sites.length, 2);
+  });
+
+  it("keeps the source of a module when a later entry changes its state", () => {
+    const result = normalizeBlueprint(
+      {
+        modules: [
+          { name: "Foo", source: "https://e.org/Foo.zip" },
+          { name: "Foo", state: "install" },
+        ],
+      },
+      baseConfig,
+    );
+    assert.equal(result.modules.length, 1);
+    assert.equal(result.modules[0].state, "install");
+    assert.equal(result.modules[0].source.url, "https://e.org/Foo.zip");
+  });
+
+  it("replaces the first entry in place when the two have different forms", () => {
+    const result = normalizeBlueprint(
+      {
+        itemSets: [
+          { source: "https://e.org/p.jsonld", title: "Photos" },
+          { title: "Other" },
+          { title: "photos", description: "Simple" },
+        ],
+      },
+      baseConfig,
+    );
+    assert.deepEqual(
+      result.itemSets.map((set) => [set.title, set.source, set.description]),
+      [
+        ["photos", undefined, "Simple"],
+        ["Other", undefined, ""],
+      ],
+    );
+  });
+
   it("accepts the download module state", () => {
     const result = normalizeBlueprint(
       { modules: [{ name: "Log", state: "download" }] },

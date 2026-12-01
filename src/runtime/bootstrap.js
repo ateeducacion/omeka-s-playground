@@ -721,8 +721,8 @@ foreach (($blueprint['modules'] ?? []) as $moduleSpec) {
       throw new RuntimeException(sprintf('Module "%s" was requested from source type "%s" but is still missing from the runtime filesystem.', $moduleName, $sourceType));
     }
 
-    $warnings[] = sprintf('Module "%s" is not present in the bundled Omeka filesystem.', $moduleName);
-    continue;
+    // A config entry that cannot be applied stops the deploy (shared spec).
+    throw new RuntimeException(sprintf('Blueprint module "%s" is not in this runtime: give it a source, or use a bundled module.', $moduleName));
   }
 
   $targetState = $normalizeModuleState($moduleSpec['state'] ?? 'activate');
@@ -917,8 +917,7 @@ foreach ($siteSpecs as $siteSpec) {
       throw new RuntimeException(sprintf('Theme "%s" was requested from source type "%s" but is still missing from the runtime filesystem.', $themeName, $sourceType));
     }
 
-    $warnings[] = sprintf('Theme "%s" is not present in the bundled Omeka filesystem. Falling back to "default".', $themeName);
-    $themeName = 'default';
+    throw new RuntimeException(sprintf('Blueprint site "%s" uses the theme "%s", which is not in this runtime: declare it in themes with a source.', $siteSpec['title'], $themeName));
   }
 
   // Without a slug Omeka S derives one from the title, and the title then
@@ -998,7 +997,7 @@ foreach ($siteSpecs as $siteSpec) {
       $apiManager->update('sites', $siteResource->id(), ['o:site_permission' => $sitePermissions], [], ['isPartial' => true]);
     }
   } catch (Throwable $e) {
-    $warnings[] = sprintf('Unable to provision site "%s": %s', $title, $describeThrowable($e));
+    throw new RuntimeException(sprintf('Unable to provision blueprint site "%s": %s', $title, $describeThrowable($e)));
   }
 }
 

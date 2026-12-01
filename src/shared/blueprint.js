@@ -440,21 +440,20 @@ function normalizeAddonAssets(input) {
     .filter(Boolean);
 }
 
-// What identifies an entry of each list, read on the entry as written. Two
-// entries with the same identity (case-insensitive) collapse into the first
-// one: the later entry is shallow-merged into it (its fields replace the
-// earlier ones) and the entry keeps its first position, so module order is
-// stable. This is what Omeka-S-Cli 0.18 does and what
-// omeka-s-contrib/omeka-s-blueprints#10 proposes; the shared spec itself only
-// says "the later one applies" so far.
+// What identifies an entry of each list (shared spec, "Duplicates merge into
+// the first"): a field the entry gives in the blueprint that identifies the
+// record in Omeka S; the files it points to are not read. Two entries with the
+// same identity (case-insensitive) collapse into the first one: the later
+// entry is shallow-merged into it (its fields replace the earlier ones), or
+// replaces it when the forms differ, and keeps the first position, so module
+// order is stable. `files` have no identity: each one is applied in order.
 export const ENTRY_IDENTITY = {
   modules: (entry) => (typeof entry === "string" ? entry : entry?.name),
   themes: (entry) => (typeof entry === "string" ? entry : entry?.name),
-  files: (entry) => entry?.destination,
   vocabularies: (entry) => entry?.namespaceUri,
-  resourceTemplates: (entry) => entry?.label || entry?.source,
+  resourceTemplates: (entry) => entry?.label,
   users: (entry) => entry?.email,
-  sites: (entry) => entry?.slug || entry?.title,
+  sites: (entry) => entry?.slug,
   itemSets: (entry) => entry?.title,
   items: (entry) => entry?.title,
 };
@@ -477,7 +476,7 @@ function mergeDuplicates(entries, key) {
       continue;
     }
     const position = positions.get(id);
-    const [earlier, merged] = shallowMerge(result[position], entry);
+    const [earlier, merged] = shallowMerge(result[position], entry, key);
     if (JSON.stringify(earlier) !== JSON.stringify(merged)) {
       console.warn(
         `[blueprint] ${key} "${identity.trim()}" is declared more than once; the later definition updates the earlier one.`,
@@ -488,12 +487,21 @@ function mergeDuplicates(entries, key) {
   return result;
 }
 
-// A bare add-on name becomes { name } when the other entry is an object.
-function shallowMerge(earlier, later) {
+// A bare add-on name becomes { name } when the other entry is an object. In
+// item sets and items, a simple entry and a `source` entry are different
+// forms: the later one replaces the earlier one as a whole.
+const CONTENT_LISTS = new Set(["itemSets", "items"]);
+function shallowMerge(earlier, later, key) {
   if (!isPlainObject(earlier) && !isPlainObject(later)) {
     return [earlier, later];
   }
   const asObject = (entry) => (isPlainObject(entry) ? entry : { name: entry });
+  if (
+    CONTENT_LISTS.has(key) &&
+    "source" in asObject(earlier) !== "source" in asObject(later)
+  ) {
+    return [earlier, later];
+  }
   return [asObject(earlier), { ...asObject(earlier), ...asObject(later) }];
 }
 
