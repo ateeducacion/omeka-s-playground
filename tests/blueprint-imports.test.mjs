@@ -570,7 +570,7 @@ describe("duplicates (Omeka-S-Cli 0.18)", () => {
     );
   });
 
-  it("identifies vocabularies by namespace URI and templates by label or source", () => {
+  it("identifies vocabularies by namespace URI and templates by label only", () => {
     const result = normalizeBlueprint(
       {
         vocabularies: [
@@ -593,13 +593,14 @@ describe("duplicates (Omeka-S-Cli 0.18)", () => {
     assert.deepEqual(
       result.resourceTemplates.map((entry) => [entry.source, entry.ignoreDeps]),
       [
-        ["https://e.org/a.json", true],
+        ["https://e.org/a.json", false],
         ["https://e.org/c.json", false],
+        ["https://e.org/a.json", true],
       ],
     );
   });
 
-  it("identifies users by email, files by destination and content by title", () => {
+  it("identifies users by email and content by title; files have no identity", () => {
     const result = normalizeBlueprint(
       {
         users: [
@@ -624,8 +625,10 @@ describe("duplicates (Omeka-S-Cli 0.18)", () => {
         .map((user) => user.role),
       ["author"],
     );
-    assert.equal(result.files.length, 1);
-    assert.equal(result.files[0].source, "https://e.org/2");
+    assert.deepEqual(
+      result.files.map((file) => file.source),
+      ["https://e.org/1", "https://e.org/2"],
+    );
     assert.equal(result.itemSets.length, 1);
     assert.equal(result.itemSets[0].description, "1");
     assert.equal(result.items[0].creator, "2");
@@ -855,12 +858,12 @@ describe("sites (Omeka-S-Cli 0.18)", () => {
     );
   });
 
-  it("checks imported sites against the site definition of the schema", async () => {
+  it("checks imported sites against the site list of the schema", async () => {
     await assert.rejects(
       load(shared({ sites: [{ $import: "sites.json" }] }), {
         "https://example.org/repo/sites.json": [{ slug: "no-title" }],
       }),
-      /Imported sites document https:\/\/example\.org\/repo\/sites\.json does not match the shared blueprint schema: \/0\/ must have required property 'title'/u,
+      /Imported sites document https:\/\/example\.org\/repo\/sites\.json does not match the shared blueprint schema: \/0 must have required property 'title'/u,
     );
   });
 });

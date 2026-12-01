@@ -56,7 +56,7 @@ The most important top-level properties are:
 | `sites` | One or more public sites with per-site permissions | One is the default |
 | `x-playground` | Browser runtime settings | `landingPage`, `login`, `debug`, `phpConstants`; see [Playground settings](#playground-settings-x-playground) |
 
-Every list except `sites` can also hold [`$import`](#imports-import) entries.
+Every list can also hold [`$import`](#imports-import) entries.
 
 ## Playground settings (`x-playground`)
 
@@ -379,7 +379,7 @@ Any entry of `modules`, `themes`, `files`, `vocabularies`, `resourceTemplates`, 
 - Absolute paths (`/…`, `\\…`, `C:\…`) and `file:` URLs are rejected, as in Omeka-S-Cli, in `$import` and in the `source` of `files`, `vocabularies`, `resourceTemplates` and add-on entries, whether or not the blueprint has a URL. Other schemes (`data:`, …) are rejected too.
 - Imported files are fetched by the browser, like `?blueprint-url=` itself, so their host must allow CORS (GitHub raw files do).
 - A failed download, a file that is not JSON, or a file that is not a list or an object stops the boot with the file's URL. When the blueprint declares the shared `$schema`, every imported file is also validated against the schema of its list.
-- `sites` takes `$import` as in Omeka-S-Cli 0.18, although the shared `v0` schema does not list it yet: imported sites are checked against the schema's site definition. An `$import` anywhere else (such as a settings map) is rejected instead of being ignored.
+- An `$import` outside a list or the settings list (such as inside a settings map) is rejected instead of being ignored.
 
 ### Relative paths
 
@@ -479,17 +479,17 @@ Steps 1 to 5 run on every boot and find what already exists, so a reload neither
 
 ## Entry identity (duplicates)
 
-When a list (after imports) holds two entries for the same thing, they collapse into the **first** one: the later entry is **shallow-merged** into it (each field it gives replaces the earlier value as a whole, the others are kept), and the entry keeps its first position, so module install order does not change. A warning is logged when the later entry changes something. The identity of an entry, as written and compared without case:
+When a list (after imports) holds two entries with the same identity, they collapse into the **first** one: the later entry is **shallow-merged** into it (each field it gives replaces the earlier value as a whole, the others are kept), and the entry keeps its first position, so module install order does not change. When the two have different forms (a simple entry and a `source` entry in `itemSets` or `items`), the later one replaces the first as a whole, in the first position. A warning is logged when the later entry changes something. The identity is a field the entry gives in the blueprint, compared without case; the files an entry points to are not read:
 
 | List | Identity |
 | --- | --- |
 | `modules`, `themes` | `name` (or the name string) |
-| `files` | `destination` |
-| `vocabularies` | `namespaceUri` |
-| `resourceTemplates` | `label`, or `source` without a label |
 | `users` | `email` |
-| `sites` | `slug`, or `title` without a slug |
-| `itemSets`, `items` | `title` |
+| `vocabularies` | `namespaceUri` |
+| `resourceTemplates` | `label`, when the entry gives one |
+| `sites` | `slug`, when the entry gives one |
+| `itemSets`, `items` | `title`, when the entry gives one |
+| `files` | none: every file is applied in order |
 
 ```json
 "modules": [
@@ -498,9 +498,11 @@ When a list (after imports) holds two entries for the same thing, they collapse 
 ]
 ```
 
-Here `Common` keeps the place and the `state` the imported file gave it, and only its version changes.
+Here `Common` keeps the place and the `state` the imported file gave it, and only its version changes (unless the imported file gives it a ZIP or a `#ref` in `source`, which still wins over `version`).
 
-These rules are what Omeka-S-Cli 0.18 implements and what [omeka-s-contrib/omeka-s-blueprints#10](https://github.com/omeka-s-contrib/omeka-s-blueprints/issues/10) proposes. The published `v0` specification only says that the later entry applies, so they may still change; the table lives in `ENTRY_IDENTITY` (`src/shared/blueprint.js`).
+These are the rules of the shared format ([omeka-s-contrib/omeka-s-blueprints#25](https://github.com/omeka-s-contrib/omeka-s-blueprints/pull/25)); the table lives in `ENTRY_IDENTITY` (`src/shared/blueprint.js`).
+
+A module or theme that is neither bundled nor downloadable, or a site that cannot be created, stops the boot, as the shared format requires for configuration entries. Item sets and items keep [`onError`](#content-errors-onerror).
 
 ## Schema validation
 

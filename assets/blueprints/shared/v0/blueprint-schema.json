@@ -60,7 +60,7 @@
         "users": { "$ref": "#/$defs/userList" },
         "itemSets": { "$ref": "#/$defs/itemSetList" },
         "items": { "$ref": "#/$defs/itemList" },
-        "sites": { "type": "array", "items": { "$ref": "#/$defs/site" } }
+        "sites": { "$ref": "#/$defs/siteList" }
     },
     "patternProperties": {
         "^x-": {
@@ -319,6 +319,15 @@
                 }
             }
         },
+        "siteList": {
+            "type": "array",
+            "items": {
+                "oneOf": [
+                    { "$ref": "#/$defs/site" },
+                    { "$ref": "#/$defs/reference" }
+                ]
+            }
+        },
         "userList": {
             "type": "array",
             "items": {
@@ -365,7 +374,7 @@
                     "$ref": "#/$defs/datasource.file",
                     "description": "Path or URL to a portable JSON-LD file: one resource, with an inline @context, that names the records it refers to with o-ref terms (https://omeka-s-contrib.github.io/omeka-s-ref/ns) instead of instance ids. A relative path resolves against the file that declares the entry."
                 },
-                "title": { "type": "string", "description": "The title in the file. Only used in messages, and so that items can name this item set by title." },
+                "title": { "type": "string", "description": "The title in the file. It identifies the entry in the blueprint, lets items name this item set by title, and is used in messages." },
                 "onError": { "$ref": "#/$defs/onError" }
             }
         },
@@ -378,7 +387,7 @@
                     "$ref": "#/$defs/datasource.file",
                     "description": "Path or URL to a portable JSON-LD file: one resource, with an inline @context, that names the records it refers to with o-ref terms (https://omeka-s-contrib.github.io/omeka-s-ref/ns) instead of instance ids. A relative path resolves against the file that declares the entry."
                 },
-                "title": { "type": "string", "description": "The title in the file. Only used in messages." },
+                "title": { "type": "string", "description": "The title in the file. It identifies the entry in the blueprint and is used in messages." },
                 "sites": {
                     "type": "array",
                     "description": "Slugs (or titles) of the sites this item is assigned to. Replaces the file's o:site.",

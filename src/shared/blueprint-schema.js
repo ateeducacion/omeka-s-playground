@@ -19,10 +19,8 @@ const IMPORT_DEFS = {
   users: "userList",
   itemSets: "itemSetList",
   items: "itemList",
+  sites: "siteList",
 };
-// Lists without a list definition in the schema: each entry is checked against
-// the entry definition (as Omeka-S-Cli does for `sites`).
-const IMPORT_ENTRY_DEFS = { sites: "site" };
 
 // Omeka S accepts letters, digits, underscores and hyphens in a site slug.
 const SITE_SLUG = /^[a-zA-Z0-9_-]+$/u;
@@ -34,10 +32,7 @@ ajv.addSchema(schema);
 export const SHARED_BLUEPRINT_SCHEMA_ID = schema.$id;
 
 /** The keys whose entries may be `$import` references in the shared schema. */
-export const IMPORTABLE_KEYS = [
-  ...Object.keys(IMPORT_DEFS),
-  ...Object.keys(IMPORT_ENTRY_DEFS),
-];
+export const IMPORTABLE_KEYS = Object.keys(IMPORT_DEFS);
 
 function formatErrors(validate) {
   const messages = (validate.errors || []).map(
@@ -54,19 +49,6 @@ export function validateBlueprintSchema(document) {
 
 /** Errors of a document `$import`ed under `key` (a list, or the settings value). */
 export function validateImportedDocument(key, document) {
-  const entryDef = IMPORT_ENTRY_DEFS[key];
-  if (entryDef) {
-    const validate = ajv.getSchema(
-      `${SHARED_BLUEPRINT_SCHEMA_ID}#/$defs/${entryDef}`,
-    );
-    // A nested `$import` is checked when its own document is imported.
-    return (Array.isArray(document) ? document : [document]).flatMap(
-      (entry, index) =>
-        isReference(entry) || validate(entry)
-          ? []
-          : formatErrors(validate).map((error) => `/${index}${error}`),
-    );
-  }
   const def = IMPORT_DEFS[key];
   if (!def) {
     return [`"${key}" does not accept $import entries`];
@@ -74,14 +56,6 @@ export function validateImportedDocument(key, document) {
   const validate = ajv.getSchema(`${SHARED_BLUEPRINT_SCHEMA_ID}#/$defs/${def}`);
   return validate(document) ? [] : formatErrors(validate);
 }
-
-const isReference = (entry) =>
-  Boolean(entry) &&
-  typeof entry === "object" &&
-  !Array.isArray(entry) &&
-  Object.keys(entry).length === 1 &&
-  typeof entry.$import === "string" &&
-  entry.$import.length > 0;
 
 const lower = (value) => String(value ?? "").toLowerCase();
 
