@@ -12,6 +12,13 @@ This reference stays outside remotely installed skill directories.
 - spawn-handler.test.mjs protects command allowlisting; php-compat-response and
   html-url-rewrite tests cover response/routing behavior. Check fs-persistence
   and crash-recovery checkpoint tests for DB/upload consistency.
+- `make test-mutation` (StrykerJS, [ADR-0036](../../docs/architecture/adr/ADR-0036-mutation-testing-pilot-with-strykerjs.md))
+  mutates `src/shared/**` and reruns the test files that cover each change; a
+  surviving mutant is code the tests run but never check. Slow and not in CI: run
+  it by hand after changing those modules. Incremental (state in
+  `reports/mutation/`), report in `reports/mutation/index.html`, no score
+  threshold. `dev-server-routes.test.mjs` is left out of `stryker.config.json`:
+  it depends on the local `curl` and does not cover `src/shared`.
 
 ## E2E
 

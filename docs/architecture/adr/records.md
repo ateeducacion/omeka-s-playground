@@ -11,3 +11,4 @@
 | [ADR-0033](ADR-0033-exclusive-scope-ownership.md) | Exclusive ownership of each browser scope | Proposed | 2026-10-18 |
 | [ADR-0034](ADR-0034-sw-skip-cross-origin-requests.md) | Leave cross-origin requests to the browser instead of passing them through the Service Worker | Proposed | 2026-10-19 |
 | [ADR-0035](ADR-0035-opcache-on-by-default.md) | Turn the OPcache file cache on by default | Proposed | 2026-10-19 |
+| [ADR-0036](ADR-0036-mutation-testing-pilot-with-strykerjs.md) | Mutation testing pilot with StrykerJS on src/shared, run by hand | Proposed | 2026-12-09 |

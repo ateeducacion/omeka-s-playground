@@ -30,7 +30,8 @@
       "src/**",
       "tests/**",
       "scripts/**",
-      "!tests/fixtures/shared-resolution"
+      "!tests/fixtures/shared-resolution",
+      "!!**/.stryker-tmp"
     ]
   }
 }
