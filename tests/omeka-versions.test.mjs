@@ -300,3 +300,121 @@ describe("version helpers: loose and unknown inputs", () => {
     );
   });
 });
+
+describe("version table and runtime id boundaries", () => {
+  it("declares the exact supported version table", () => {
+    assert.deepEqual(OMEKA_VERSIONS, [
+      {
+        version: "4.1.1",
+        label: "Omeka S 4.1.1",
+        slug: "4.1.1",
+        manifestFile: "4.1.1.json",
+        bundleDir: "4.1.1",
+        phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
+        source: {
+          type: "git",
+          repository: "https://github.com/ateeducacion/omeka-s.git",
+          branch: "feature/experimental-sqlite-support-4.1",
+        },
+        default: false,
+      },
+      {
+        version: "4.2.1",
+        label: "Omeka S 4.2.1",
+        slug: "4.2.1",
+        manifestFile: "4.2.1.json",
+        bundleDir: "4.2.1",
+        phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
+        source: {
+          type: "git",
+          repository: "https://github.com/ateeducacion/omeka-s.git",
+          branch: "feature/experimental-sqlite-support-4.2",
+        },
+        default: true,
+      },
+      {
+        version: "4.3.0-alpha",
+        label: "Omeka S 4.3.0-alpha",
+        slug: "4.3.0-alpha",
+        manifestFile: "4.3.0-alpha.json",
+        bundleDir: "4.3.0-alpha",
+        phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
+        source: {
+          type: "git",
+          repository: "https://github.com/ateeducacion/omeka-s.git",
+          branch: "feature/experimental-sqlite-support",
+        },
+        default: false,
+      },
+    ]);
+  });
+
+  it("parses legacy, loose and invalid runtime ids", () => {
+    assert.equal(parseRuntimeId(undefined), null);
+    assert.equal(parseRuntimeId(42), null);
+    assert.equal(parseRuntimeId("omeka421"), null);
+    assert.equal(parseRuntimeId("php83-omeka999"), null);
+    assert.deepEqual(parseRuntimeId("php83"), {
+      phpVersion: "8.3",
+      omekaVersion: "4.2.1",
+    });
+    assert.deepEqual(parseRuntimeId("php83-cgi"), {
+      phpVersion: "8.3",
+      omekaVersion: "4.2.1",
+    });
+    assert.deepEqual(parseRuntimeId("php83-omeka41"), {
+      phpVersion: "8.3",
+      omekaVersion: "4.1.1",
+    });
+    assert.deepEqual(parseRuntimeId("php83-omeka411"), {
+      phpVersion: "8.3",
+      omekaVersion: "4.1.1",
+    });
+  });
+
+  it("resolves runtime config by exact id, equivalent id or synthesis", () => {
+    const config = {
+      runtimes: [
+        {
+          id: "php83-omeka421",
+          label: "PHP 8.3 + Omeka S 4.2.1",
+          phpVersion: "8.3",
+          omekaVersion: "4.2.1",
+          default: true,
+        },
+      ],
+    };
+    assert.equal(
+      resolveRuntimeConfig(config, { runtimeId: "php83-omeka421" }).label,
+      "PHP 8.3 + Omeka S 4.2.1",
+    );
+    assert.deepEqual(
+      resolveRuntimeConfig(config, { runtimeId: "php83-omeka411" }),
+      {
+        id: "php83-omeka411",
+        label: "PHP 8.3 + Omeka S 4.1.1",
+        phpVersion: "8.3",
+        omekaVersion: "4.1.1",
+        default: true,
+      },
+    );
+    assert.equal(resolveRuntimeConfig({ runtimes: [] }, {}), null);
+  });
+
+  it("falls back to the first config runtime when none is flagged", () => {
+    const config = {
+      runtimes: [
+        {
+          id: "php82-omeka421",
+          label: "PHP 8.2 + Omeka S 4.2.1",
+          phpVersion: "8.2",
+          omekaVersion: "4.2.1",
+        },
+      ],
+    };
+    assert.equal(
+      resolveRuntimeConfig(config, { runtimeId: "php82-omeka411" }).id,
+      "php82-omeka411",
+    );
+  });
+});

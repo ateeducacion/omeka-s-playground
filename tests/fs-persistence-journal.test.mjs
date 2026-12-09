@@ -13,9 +13,17 @@ import {
 // with request/transaction callbacks fired asynchronously as in browsers.
 function createFakeIndexedDb() {
   const databases = new Map();
+  const storeOptions = new Map();
+  const modes = [];
+  let closed = 0;
   const later = (fn) => setImmediate(fn);
   return {
     databases,
+    storeOptions,
+    modes,
+    get closed() {
+      return closed;
+    },
     failOpen: false,
     open(name) {
       const request = {};
@@ -28,9 +36,16 @@ function createFakeIndexedDb() {
         let stores = databases.get(name);
         const db = {
           objectStoreNames: { contains: (store) => stores.has(store) },
-          createObjectStore: (store) => stores.set(store, []),
-          close() {},
-          transaction(store) {
+          createObjectStore: (store, options) => {
+            if (stores.has(store)) throw new Error(`store exists: ${store}`);
+            storeOptions.set(store, options);
+            stores.set(store, []);
+          },
+          close() {
+            closed += 1;
+          },
+          transaction(store, mode) {
+            modes.push([store, mode]);
             const tx = {
               objectStore: () => ({
                 getAll() {
@@ -269,5 +284,149 @@ describe("flushPendingOps", () => {
     assert.equal(result.ok, true);
     assert.equal(result.estimatedBytes, 0);
     assert.equal(result.hydratedBytes, 0);
+  });
+});
+
+describe("journal invariants", () => {
+  let fakeIdb;
+  before(() => {
+    fakeIdb = createFakeIndexedDb();
+    globalThis.indexedDB = fakeIdb;
+  });
+  after(() => {
+    delete globalThis.indexedDB;
+  });
+
+  it("anchors exact roots, descendants and sibling prefixes", () => {
+    assert.equal(
+      operationTouchesPathPrefix(
+        { operation: "WRITE", path: "/persist/mutable" },
+        "/persist/mutable",
+      ),
+      true,
+    );
+    assert.equal(
+      operationTouchesPathPrefix(
+        { operation: "WRITE", path: "/persist/mutable/files/a.jpg" },
+        "/persist/mutable/",
+      ),
+      true,
+    );
+    assert.equal(
+      operationTouchesPathPrefix(
+        { operation: "WRITE", path: "/persist/mutable-old/a.jpg" },
+        "/persist/mutable",
+      ),
+      false,
+    );
+    assert.equal(
+      operationTouchesPathPrefix(
+        { operation: "WRITE", path: "/persist/mutables/a.jpg" },
+        "/persist/mutable",
+      ),
+      false,
+    );
+    assert.equal(
+      operationTouchesPathPrefix(
+        { operation: "DELETE", path: "/tmp/a", toPath: "/persist/mutable/a" },
+        "/persist/mutable",
+      ),
+      false,
+      "toPath only counts for RENAME",
+    );
+  });
+
+  it("journals a SQLite sidecar only at the exact suffix", async () => {
+    const raw = createRawPhp();
+    const persistence = await initFsPersistence(raw, "scope-suffix");
+    for (const path of [
+      "/persist/db/a.sqlite-wal",
+      "/persist/db/a.sqlite-shm",
+      "/persist/db/a.sqlite-journal",
+      "/persist/db/a.sqlite-wal.bak",
+    ]) {
+      raw.files.set(path, new Uint8Array([1]));
+      raw.FS.write({ path });
+    }
+    await persistence.flushNow();
+    assert.deepEqual(
+      [
+        ...fakeIdb.databases.get("omeka-fs-journal:scope-suffix").get("ops"),
+      ].map((op) => op.path),
+      ["/persist/db/a.sqlite-wal.bak"],
+    );
+  });
+
+  it("accepts exactly maxBytes and rejects one byte more", async () => {
+    for (const [size, expected] of [
+      [4, true],
+      [5, false],
+    ]) {
+      const raw = createRawPhp();
+      const persistence = await initFsPersistence(raw, `scope-limit-${size}`);
+      raw.files.set("/persist/files/f", new Uint8Array(size));
+      raw.FS.write({ path: "/persist/files/f" });
+      const result = await persistence.flushNow({
+        pathPrefix: "/persist/files",
+        maxBytes: 4,
+      });
+      assert.equal(result.ok, expected, `size ${size}`);
+      if (!expected) assert.equal(result.reason, "size-limit");
+    }
+  });
+
+  it("creates the auto-increment ops store and uses the right modes", async () => {
+    const raw = createRawPhp();
+    await initFsPersistence(raw, "scope-schema");
+    assert.deepEqual(fakeIdb.storeOptions.get("ops"), { autoIncrement: true });
+    assert.ok(fakeIdb.modes.some(([, mode]) => mode === "readonly"));
+    assert.ok(fakeIdb.modes.some(([, mode]) => mode === "readwrite"));
+    assert.ok(fakeIdb.modes.every(([store]) => store === "ops"));
+
+    raw.files.set("/persist/x", new Uint8Array([1]));
+    raw.FS.write({ path: "/persist/x" });
+    await clearJournal("scope-schema");
+    assert.ok(fakeIdb.closed >= 1, "clearJournal closes the database");
+  });
+});
+
+describe("flushPendingOps budgets", () => {
+  it("does not estimate sizes when no finite budget was requested", async () => {
+    let sized = 0;
+    const result = await flushPendingOps({
+      rawPhp: { readFileAsBuffer: () => new Uint8Array([1, 2]) },
+      pendingOps: [
+        { operation: "WRITE", path: "/persist/a", nodeType: "file" },
+      ],
+      loadPersistedOps: async () => [],
+      replacePersistedOps: async () => {},
+      getFileSize: () => {
+        sized += 1;
+        return 10;
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.estimatedBytes, 0);
+    assert.equal(sized, 0);
+  });
+
+  it("does not estimate non-WRITE operations", async () => {
+    let sized = 0;
+    const result = await flushPendingOps({
+      rawPhp: { readFileAsBuffer: () => new Uint8Array(0) },
+      pendingOps: [
+        { operation: "DELETE", path: "/persist/a", nodeType: "file" },
+      ],
+      loadPersistedOps: async () => [],
+      replacePersistedOps: async () => {},
+      maxBytes: 0,
+      getFileSize: () => {
+        sized += 1;
+        return 10;
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.estimatedBytes, 0);
+    assert.equal(sized, 0);
   });
 });

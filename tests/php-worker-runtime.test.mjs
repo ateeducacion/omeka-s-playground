@@ -250,6 +250,7 @@ describe("php-worker", () => {
     assert.equal(failed.status, 500);
     assert.match(failed.text, /install exploded/);
     assert.match(failed.headers["content-type"], /text\/html/);
+    assert.equal(failed.headers["cache-control"], "no-store");
     const error = shell.findLast((m) => m.kind === "error");
     assert.equal(error.path, "/playground/scope/rt/admin");
     assert.equal(error.channel, "omeka-playground-shell:s2:i2");
@@ -278,6 +279,8 @@ describe("php-worker", () => {
     assert.equal(php.options.forceCleanBoot, true);
     assert.equal(php.options.opcache, true);
     assert.equal(php.options.appBaseUrl, "https://app.test/dist/");
+    assert.equal(php.runtime.id, "php83-omeka421");
+    assert.equal(php.runtime.label, "PHP 8.3 + Omeka S 4.2.1");
 
     const progress = shell.filter((m) => m.kind === "progress");
     const values = progress.map((m) => m.progress);
@@ -287,6 +290,21 @@ describe("php-worker", () => {
       "progress never goes backwards",
     );
     assert.ok(progress.some((m) => m.detail === "Downloading Omeka core: 50%"));
+    assert.ok(
+      progress.some(
+        (m) =>
+          m.title === "Downloading Omeka core" &&
+          m.detail === "Downloading Omeka core: 50%" &&
+          m.progress === 0.375,
+      ),
+    );
+    assert.ok(
+      progress.some(
+        (m) =>
+          m.title === "Refreshing PHP runtime" &&
+          m.detail === "Booting PHP 8.3 + Omeka S 4.2.1.",
+      ),
+    );
     assert.deepEqual(shell.at(-1), {
       channel: "omeka-playground-shell:s2:i2",
       kind: "ready",

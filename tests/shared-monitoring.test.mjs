@@ -238,3 +238,78 @@ describe("runtimeErrorExtra", () => {
     });
   });
 });
+
+describe("monitoring payload exactness", () => {
+  it("records seconds-scale timestamps with the playground sdk and logger", () => {
+    const before = Date.now() / 1000;
+    const event = buildEvent({ message: "x" });
+    const after = Date.now() / 1000;
+    assert.ok(event.timestamp >= before && event.timestamp <= after);
+    assert.deepStrictEqual(event.sdk, {
+      name: "omeka-s-playground-monitoring",
+      version: "1.0.0",
+    });
+    assert.strictEqual(event.logger, "omeka-s-playground");
+  });
+
+  it("omits empty tags/extra/release", () => {
+    const event = buildEvent({ message: "x", tags: {}, extra: {} });
+    assert.strictEqual("tags" in event, false);
+    assert.strictEqual("extra" in event, false);
+    assert.strictEqual("release" in event, false);
+  });
+
+  it("marks exceptions as generic/handled and frames as in-app", () => {
+    const event = buildEvent({ error: new Error("boom") });
+    const exception = event.exception.values[0];
+    assert.deepStrictEqual(exception.mechanism, {
+      type: "generic",
+      handled: true,
+    });
+    assert.strictEqual(exception.stacktrace.frames.at(-1).in_app, true);
+  });
+
+  it("defaults anonymous frame names and skips <anonymous> locations", () => {
+    const frames = parseStackFrames(
+      [
+        "at https://x/a.js:1:2",
+        "at <anonymous>:3:4",
+        "fn@https://x/b.js:5:6",
+      ].join("\n"),
+    );
+    assert.deepStrictEqual(
+      frames.map((frame) => frame.function),
+      ["fn", "?"],
+    );
+  });
+
+  it("posts keepalive envelopes to the DSN ingest URL", () => {
+    const calls = [];
+    const client = createMonitoringClient({
+      dsn: TEST_DSN,
+      fetchImpl: (url, options) => {
+        calls.push({ url, options });
+        return Promise.resolve({ ok: true });
+      },
+    });
+    client.captureMessage("hi");
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].url, parseDsn(TEST_DSN).envelopeUrl);
+    assert.strictEqual(calls[0].options.keepalive, true);
+    assert.match(
+      calls[0].url,
+      /sentry_client=omeka-s-playground-monitoring%2F1\.0\.0/u,
+    );
+  });
+
+  it("omits the envelope dsn when none is configured", () => {
+    const header = JSON.parse(
+      buildEnvelope(buildEvent({ message: "hi" })).split("\n")[0],
+    );
+    assert.strictEqual(header.dsn, undefined);
+    assert.deepStrictEqual(header.sdk, {
+      name: "omeka-s-playground-monitoring",
+      version: "1.0.0",
+    });
+  });
+});

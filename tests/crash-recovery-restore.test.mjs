@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   createSnapshotManager,
+  DEFAULT_MAX_CRASH_FILEDIR_BYTES,
   isFatalWasmError,
   isSafeToReplay,
   requestPathname,
@@ -303,5 +304,88 @@ describe("upload checkpoint outcomes", () => {
       reason: "size-limit",
     });
     assert.match(details().at(-1), /exceeds 1KB; skipping live snapshot/);
+  });
+});
+
+describe("snapshot boundaries and partial state", () => {
+  it("defaults the upload budget to 16 MiB", () => {
+    assert.equal(DEFAULT_MAX_CRASH_FILEDIR_BYTES, 16 * 1024 * 1024);
+  });
+
+  it("allows uploads exactly at the byte budget", async () => {
+    const raw = rawPhpWith({
+      [DB_PATH]: "db",
+      [`${UPLOADS}/a.bin`]: "abc",
+    });
+    const { snapshot } = manager({ maxCrashFiledirBytes: 3 });
+    assert.deepEqual(await snapshot.hydrate({ _php: raw }), {
+      captured: true,
+      filedirMode: "fallback",
+    });
+  });
+
+  it("rejects an empty DB and clears any pending state", async () => {
+    const raw = rawPhpWith({ [DB_PATH]: "", [`${UPLOADS}/a.txt`]: "a" });
+    const { snapshot, messages } = manager();
+    assert.deepEqual(await snapshot.hydrate({ _php: raw }), {
+      captured: false,
+      reason: "db-read-failed",
+    });
+    assert.equal(snapshot.hasPendingRestore, false);
+    const error = messages.find((message) => message.kind === "error");
+    assert.match(error.detail, /DB snapshot is empty/u);
+  });
+
+  it("does not keep empty upload or addon lists as pending restores", async () => {
+    const empty = manager();
+    empty.snapshot.trackAddonDir("/persist/addons/modules/Empty");
+    const raw = rawPhpWith({ [DB_PATH]: "db" });
+    raw.FS.mkdirTree("/persist/addons/modules/Empty");
+    await empty.snapshot.hydrate({ _php: raw });
+    assert.equal(empty.snapshot.hasPendingRestore, true, "DB is pending");
+    empty.snapshot.clear();
+    assert.equal(empty.snapshot.hasPendingRestore, false);
+  });
+
+  it("keeps addon-only and upload-only captures distinguishable", async () => {
+    const addon = manager();
+    addon.snapshot.trackAddonDir(ADDON_DIR);
+    await addon.snapshot.hydrate({
+      _php: rawPhpWith({ [DB_PATH]: "db", [`${ADDON_DIR}/a.php`]: "a" }),
+    });
+    const freshAddon = rawPhpWith({ [DB_PATH]: "rebooted" });
+    const addonResult = await addon.snapshot.restore({ _php: freshAddon });
+    assert.deepEqual(addonResult, { restored: true, addonsRestored: true });
+
+    const uploads = manager();
+    await uploads.snapshot.hydrate({
+      _php: rawPhpWith({ [DB_PATH]: "db", [`${UPLOADS}/a.txt`]: "a" }),
+    });
+    const freshUploads = rawPhpWith({ [DB_PATH]: "rebooted" });
+    assert.deepEqual(await uploads.snapshot.restore({ _php: freshUploads }), {
+      restored: true,
+      addonsRestored: false,
+    });
+  });
+
+  it("creates each shared parent directory once when restoring", async () => {
+    const raw = rawPhpWith({
+      [DB_PATH]: "db",
+      [`${ADDON_DIR}/deep/f1`]: "1",
+      [`${ADDON_DIR}/deep/dir/f2`]: "2",
+      [`${ADDON_DIR}/deep/f3`]: "3",
+    });
+    const { snapshot } = manager();
+    snapshot.trackAddonDir(ADDON_DIR);
+    await snapshot.hydrate({ _php: raw });
+
+    const fresh = rawPhpWith({});
+    const created = [];
+    fresh.mkdirTree = (path) => {
+      created.push(path);
+      fresh.FS.mkdirTree(path);
+    };
+    await snapshot.restore({ _php: fresh });
+    assert.deepEqual(created, [`${ADDON_DIR}/deep/dir`]);
   });
 });
