@@ -28,6 +28,7 @@ uses the external proxy configured in `playground.config.json`.
 | Build one version | `make bundle OMEKA_VERSION=<version>` |
 | Build supported versions | `make bundle-all` |
 | Build and serve | `make up` |
+| Mutation tests (slow, incremental) | `make test-mutation` |
 | Serve existing assets | `make serve` (port 8080) |
 
 Use Node >= 22.15 for native zstd bundle building, npm, Composer, and Git.

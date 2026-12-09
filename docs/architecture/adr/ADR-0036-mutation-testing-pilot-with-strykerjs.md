@@ -1,12 +1,13 @@
 ---
 id: ADR-0036
-title: "Mutation testing pilot with StrykerJS on src/shared, run by hand"
+title: "Mutation testing with StrykerJS across shared, runtime and request entry points"
 status: Proposed
 date: 2026-12-09
 deciders: [erseco]
+reviewers: []
 related:
   issues: []
-  prs: [274]
+  prs: [274, 275]
   adrs: []
 supersedes: []
 superseded_by: []
@@ -15,26 +16,28 @@ ai_assistance:
   model: "Claude Opus 5.5"
 ---
 
-# ADR-0036: Mutation testing pilot with StrykerJS on src/shared, run by hand
+# ADR-0036: Mutation testing with StrykerJS across shared, runtime and request entry points
 
 ## Status
 
 Proposed. Same decision as moodle-playground ADR-0053
-(ateeducacion/moodle-playground#446), applied to this repository.
+(ateeducacion/moodle-playground#446), extended from the `src/shared` pilot to
+the runtime persistence/recovery modules and the two request entry points.
 
 ## Context
 
-Line coverage says a line ran during a test, not that a test checks its
-result. Mutation testing does: it makes small changes to the source (negate a
-condition, drop a statement, change an operator) and reruns the tests; a change
-no test notices ("surviving mutant") is code the suite executes without
-checking.
+Line coverage says a line ran during a test, not that a test checks its result.
+Mutation testing does: it makes small changes to the source (negate a condition,
+drop a statement, change an operator) and reruns the tests; a change no test
+notices ("surviving mutant") is code the suite executes without checking.
 
-`src/shared/**` holds the logic the rest of the runtime trusts: blueprint
-normalization and imports (`blueprint.js`, `blueprint-imports.js`,
-`blueprint-schema.js`), URL rewriting under subpaths (`html-url-rewrite.js`,
-`paths.js`), version selection, protocol and monitoring. It is pure, branchy
-code that unit tests reach without a browser.
+`src/shared/**` holds blueprint normalization and imports, URL rewriting under
+subpaths, version selection, protocol and monitoring. The runtime adds the
+journal, crash recovery, PHP request adaptation, OPcache policy and the
+spawn-handler allowlist. `sw.js` and `php-worker.js` turn all of that into the
+request path the browser actually uses. These are pure, branchy modules that
+unit tests reach without a browser, and mistakes there are security-sensitive
+(URL scoping, command allowlisting, persistence prefix matching, request replay).
 
 ## Problem
 
@@ -44,7 +47,7 @@ and how often should it run?
 ## Decision drivers
 
 - Keep `node:test`; no test rewrite.
-- Find unchecked branches in the shared logic.
+- Find unchecked branches in the logic the runtime trusts.
 - Do not slow down PRs or make CI flaky.
 - One maintained dev dependency at most.
 
@@ -71,36 +74,49 @@ Free, but leaves "executed but never checked" code invisible.
 
 - StrykerJS tap runner docs: supports the Node.js test runner; a test is a test
   file; each file runs in a separate process
-  (<https://github.com/stryker-mutator/stryker-js/blob/master/docs/tap-runner.md>).
-- moodle-playground ADR-0053: the first full run there (6,738 mutants) found
-  real gaps, such as blueprint constants that could be dropped unnoticed and a
-  missing cross-origin check on root deployments, fixed with tests in
-  ateeducacion/moodle-playground#447 and #448.
-- First full run here (14 files in `src/shared/**`, 10-core laptop, 9 runner
-  processes): 3,424 mutants, mutation score 80.78 % (2,711 killed, 55 timeouts,
-  625 survived, 33 without coverage), 2.50 test files rerun per mutant on
-  average, 17 min 33 s. Setup check on `paths.js` alone: 34 s. Lowest scores:
-  `github.js` 59.0 %, `omeka-catalog.js` 68.9 %, `html-url-rewrite.js` 70.1 %.
-- Sampled survivors: `parseGitHubArchiveUrl` had no positive test for
-  `github.com/<owner>/<repo>/archive/refs/...` URLs, so every condition of that
-  branch could change unnoticed; `resolveCatalogRelease` never saw a catalog key
-  that differs from its `dirname`; and every replacement in `escapeHtml` of
-  `html-url-rewrite.js` survived. `rewriteHtmlDocument` uses it to re-encode a
-  decoded URL before putting it back between quotes, which is what stops a
-  value with an encoded quote from closing the attribute (reflected XSS); no
-  test checked that output.
+  (<https://stryker-mutator.github.io/stryker-js/tap-runner.html>).
+- moodle-playground ADR-0053 and ateeducacion/nextcloud-playground PR #172 found
+  real gaps in blueprint defaults, persistence prefix matching, cache policy,
+  worker error pages and HTML entity decoding.
+- The pilot on this repository (`src/shared/**`, PR #274) measured 3,424
+  mutants: 81.30 % mutation score after the follow-up test pass. Lowest files:
+  `github.js`, `omeka-catalog.js`, `html-url-rewrite.js`.
+- Extending the scope to the runtime and request entry points added 2,147
+  mutants. Final full-scope run: 5,571 mutants, 4,581 killed, 72 timeouts, 869
+  survived, 49 without coverage, 0 instrumentation errors. Mutation score
+  83.52 % (84.26 % covered), 22 min 11 s on a 10-core laptop with 9 runners.
+  An immediate unchanged incremental run reused all results in 21 s.
 
 ## Decision
 
-We will pilot StrykerJS with the `tap` runner (`@stryker-mutator/core` and
+Adopt StrykerJS with the `tap` runner (`@stryker-mutator/core` and
 `@stryker-mutator/tap-runner` as dev dependencies), configured in
-`stryker.config.json` to mutate `src/shared/**` only. It runs by hand through
-`make test-mutation` / `npm run test:mutation`, incrementally, with no score
-threshold (`thresholds.break: null`). It is not part of CI.
+`stryker.config.json` to mutate:
 
+```text
+src/shared/**/*.js
+src/shell/blueprint-editor-core.js
+src/runtime/fs-persistence.js
+src/runtime/crash-recovery.js
+src/runtime/php-compat.js
+src/runtime/manifest.js
+src/runtime/opcache.js
+src/runtime/networking.js
+src/runtime/spawn-handler.js
+sw.js
+php-worker.js
+```
+
+It runs by hand through `make test-mutation` / `npm run test:mutation`,
+incrementally, with no score threshold (`thresholds.break: null`). It is not
+part of CI.
+
+`bootstrap.js`, `addons.js`, the PHP loader/VFS, DOM-heavy shell orchestration,
+generated bundles, downloaded Omeka core, vendor code and browser E2E tests stay
+out of the mutation scope. Their unit tests continue to run normally.
 `tests/dev-server-routes.test.mjs` is excluded from the Stryker test files: it
 depends on the local `curl` (it fails on some machines on `main` too) and does
-not cover `src/shared`.
+not cover the mutated modules.
 
 ## Consequences
 
@@ -108,17 +124,19 @@ not cover `src/shared`.
 
 - Surviving mutants point at specific unchecked branches, fixed with targeted
   assertions.
-- Later runs are short: only code and tests that changed are retested.
+- Later runs are short: only code and tests that changed are retested (21 s for
+  an unchanged full-scope report).
 
 ### Negative
 
 - A larger dev-dependency tree (Stryker brings Babel for instrumentation).
-- The first full run takes minutes, and the tap runner names the test file that
-  killed a mutant, not the test.
+- The first full-scope run takes about 22 minutes on a 10-core laptop; the tap
+  runner names the test file that killed a mutant, not the test.
 
 ### Neutral
 
-- `reports/` and `.stryker-tmp/` are git-ignored.
+- `reports/`, `.stryker-tmp/` and `stryker.log` are git-ignored.
+- The ADR/skill documentation lives outside the installed skill directories.
 
 ## Risks
 
@@ -128,18 +146,25 @@ not cover `src/shared`.
 
 ## Validation
 
-The pilot pays off if triaging one module's survivors leads to new assertions or
-fixes. Revisit if full runs stop fitting a manual workflow (then a scheduled job
-with the incremental file cached), if survivors are mostly equivalent mutants
-(drop it), or if the tap runner limits triage (Option 2).
+The pilot paid off: triaging survivors produced real assertions for GitHub
+archive URLs, catalog keys, HTML-entity re-encoding, journal prefix boundaries,
+byte budgets, snapshot restoration and worker progress/error pages, and found a
+production bug (below). Revisit if full runs stop fitting a manual workflow, if
+survivors are mostly equivalent mutants, or if the tap runner limits triage.
 
 ## Follow-up work
 
-- Triage the survivors of the first run, starting with the lowest-scoring files.
+- Triage the remaining `blueprint.js`/`blueprint-imports.js` survivors (the
+  largest group) and extend the mutation scope to `bootstrap.js`/`addons.js`
+  only if it becomes practical.
+- Consider a scheduled job with a cached incremental file; keep it out of
+  required checks.
+- Keep this ADR and `docs/mutation-testing.md` in sync with the measured scores.
 
 ## References
 
 - StrykerJS: <https://stryker-mutator.io/docs/stryker-js/introduction/>
-- Tap runner: <https://github.com/stryker-mutator/stryker-js/blob/master/docs/tap-runner.md>
-- Incremental mode: <https://github.com/stryker-mutator/stryker-js/blob/master/docs/incremental.md>
-- moodle-playground ADR-0053 and PRs #446, #447, #448
+- Tap runner: <https://stryker-mutator.io/docs/stryker-js/tap-runner/>
+- Incremental mode: <https://stryker-mutator.io/docs/stryker-js/incremental/>
+- moodle-playground ADR-0053 and PRs #446, #447, #448, #450
+- ateeducacion/nextcloud-playground PR #172
