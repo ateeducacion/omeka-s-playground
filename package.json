@@ -9,7 +9,7 @@
     "build-worker": "node ./scripts/esbuild.worker.mjs",
     "bundle": "./scripts/build-omeka-bundle.sh",
     "test": "node --test tests/*.test.mjs",
-    "test:mutation": "stryker run",
+    "test:mutation": "npm run build:version && stryker run",
     "test:e2e": "playwright test"
   },
   "dependencies": {

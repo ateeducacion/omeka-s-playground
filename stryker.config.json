@@ -7,7 +7,17 @@
     ]
   },
   "mutate": [
-    "src/shared/**/*.js"
+    "src/shared/**/*.js",
+    "src/shell/blueprint-editor-core.js",
+    "src/runtime/fs-persistence.js",
+    "src/runtime/crash-recovery.js",
+    "src/runtime/php-compat.js",
+    "src/runtime/manifest.js",
+    "src/runtime/opcache.js",
+    "src/runtime/networking.js",
+    "src/runtime/spawn-handler.js",
+    "sw.js",
+    "php-worker.js"
   ],
   "ignorePatterns": [
     "/.claude",

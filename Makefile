@@ -95,8 +95,9 @@ coverage: build-version
 	mkdir -p coverage
 	npx c8 --all --src . --include='*.js' --include='src/**' --include='lib/**' --include='scripts/**' --exclude='src/generated/**' --exclude='**/*.config.*' --exclude='sw.bundle.js' --reporter=lcovonly --reporter=text-summary --report-dir=coverage node --test tests/*.test.mjs
 
-# Mutation testing (StrykerJS, ADR-0036): incremental, scoped to src/shared in
-# stryker.config.json. Report in reports/mutation/index.html.
+# Mutation testing (StrykerJS, ADR-0036): incremental; the exact scope
+# (shared, runtime, SW/worker) is in stryker.config.json. Report in
+# reports/mutation/index.html.
 test-mutation: build-version
 	npx stryker run
 
