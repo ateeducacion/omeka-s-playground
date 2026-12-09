@@ -46,9 +46,14 @@ export function escapeHtml(str) {
     .replaceAll("'", "&#39;");
 }
 
+// Everything PHP's htmlspecialchars() emits (&amp; &quot; &lt; &gt; plus
+// numeric &#039;) must decode here: rewriteHtmlDocument re-encodes the result,
+// so an entity left as it is would come back double-encoded (&amp;lt;).
 const NAMED_HTML_ENTITIES = {
   amp: "&",
   quot: '"',
+  lt: "<",
+  gt: ">",
   apos: "'",
   sol: "/",
   colon: ":",
