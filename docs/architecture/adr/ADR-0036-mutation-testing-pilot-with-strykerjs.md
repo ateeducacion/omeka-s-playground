@@ -6,7 +6,7 @@ date: 2026-12-09
 deciders: [erseco]
 related:
   issues: []
-  prs: []
+  prs: [274]
   adrs: []
 supersedes: []
 superseded_by: []
