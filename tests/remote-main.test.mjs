@@ -121,7 +121,7 @@ function createServiceWorkerContainer({ controlled = false } = {}) {
 let window;
 let counter = 0;
 
-async function bootRemote({ search, navigator, session = {} }) {
+async function bootRemote({ search, navigator, session = {}, beforeImport }) {
   window = new Window({
     url: `${ORIGIN}/remote.html${search}`,
     settings: { disableIframePageLoading: true },
@@ -167,6 +167,7 @@ async function bootRemote({ search, navigator, session = {} }) {
       }),
       { status: 200, headers: { "content-type": "application/json" } },
     );
+  beforeImport?.(window);
   counter += 1;
   await import(`../src/remote/main.js?case=${counter}`);
   return { frame, frameLocation, doc: window.document };
@@ -253,18 +254,6 @@ test("registers the SW, boots the PHP worker and loads the scoped frame", async 
   FakeBroadcastChannel.deliver(shellName, { kind: "error", detail: "warn" });
   assert.equal(doc.querySelector("#remote-status").textContent, "warn");
 
-  // Worker errors are surfaced with their location.
-  worker.emit("error", { message: "boom", filename: "w.js", lineno: 3 });
-  assert.equal(
-    doc.querySelector("#remote-status").textContent,
-    "boom | file=w.js | line=3",
-  );
-  worker.emit("error", {});
-  assert.equal(
-    doc.querySelector("#remote-status").textContent,
-    "php-worker failed before signalling readiness.",
-  );
-
   // Readiness for another runtime or an unrelated message is ignored.
   worker.emit("message", { data: { kind: "noise" } });
   worker.emit("message", {
@@ -280,6 +269,18 @@ test("registers the SW, boots the PHP worker and loads the scoped frame", async 
   assert.deepEqual(
     JSON.parse(window.sessionStorage.getItem("omeka-playground:s1:state")),
     { runtimeId: RUNTIME, path: "/admin" },
+  );
+
+  // Worker errors after readiness are surfaced with their location.
+  worker.emit("error", { message: "boom", filename: "w.js", lineno: 3 });
+  assert.equal(
+    doc.querySelector("#remote-status").textContent,
+    "boom | file=w.js | line=3",
+  );
+  worker.emit("error", {});
+  assert.equal(
+    doc.querySelector("#remote-status").textContent,
+    "php-worker failed before signalling readiness.",
   );
 
   // The iframe load reports readiness and the unscoped path to the shell.
@@ -473,6 +474,62 @@ test("a startup error without detail gets a generic message", async () => {
     window.document.querySelector("#remote-status").textContent,
     /^php-worker failed during startup\./u,
   );
+});
+
+// Captures window.setTimeout so a test can fire the readiness timeout.
+function captureTimers(timers) {
+  return (win) => {
+    win.setTimeout = (callback) => timers.push(callback);
+    win.clearTimeout = (id) => {
+      timers[id - 1] = null;
+    };
+  };
+}
+
+test("a worker script that fails to load fails the boot once", async () => {
+  const timers = [];
+  await bootRemote({
+    search: "?scope=s7",
+    navigator: {
+      serviceWorker: createServiceWorkerContainer({ controlled: true }),
+      locks: createLocks(),
+    },
+    beforeImport: captureTimers(timers),
+  });
+  await waitFor(() => FakeWorker.instances.length === 1, "worker spawn");
+  FakeWorker.instances[0].emit("error", {});
+  for (const callback of timers) callback?.();
+  await waitFor(() => sentOn("s7").some((m) => m.kind === "error"), "error");
+  await flush();
+
+  // One failure, one report: the readiness timeout must not fire on top of
+  // the load error (it used to open a second Sentry issue).
+  const errors = sentOn("s7").filter((m) => m.kind === "error");
+  assert.equal(errors.length, 1);
+  assert.match(
+    errors[0].detail,
+    /^php-worker failed before signalling readiness\./u,
+  );
+});
+
+test("the readiness timeout reports whether the worker script arrived", async () => {
+  const timers = [];
+  await bootRemote({
+    search: "?scope=s8",
+    navigator: {
+      serviceWorker: createServiceWorkerContainer({ controlled: true }),
+      locks: createLocks(),
+    },
+    beforeImport: captureTimers(timers),
+  });
+  await waitFor(() => FakeWorker.instances.length === 1, "worker spawn");
+  for (const callback of timers) callback?.();
+  await waitFor(() => sentOn("s8").some((m) => m.kind === "error"), "error");
+
+  const error = sentOn("s8").find((m) => m.kind === "error");
+  assert.match(error.detail, /^Timed out while waiting for php-worker/u);
+  assert.equal(error.diagnostics.workerScript, "not downloaded");
+  assert.equal(error.diagnostics.visibility, "visible");
 });
 
 test("leaving the page before the scope lock resolves skips the boot", async () => {
