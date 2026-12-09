@@ -299,6 +299,9 @@ export function runtimeErrorExtra(message) {
   if (message?.path) {
     extra.path = message.path;
   }
+  if (message?.diagnostics) {
+    extra.diagnostics = message.diagnostics;
+  }
   return extra;
 }
 

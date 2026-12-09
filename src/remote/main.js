@@ -109,25 +109,56 @@ async function waitForServiceWorkerControl() {
   });
 }
 
-async function waitForPhpWorkerReady(scopeId, runtimeId, worker) {
+function describeWorkerError(event) {
+  return [
+    event.message || "php-worker failed before signalling readiness.",
+    event.filename ? `file=${event.filename}` : "",
+    event.lineno ? `line=${event.lineno}` : "",
+  ]
+    .filter(Boolean)
+    .join(" | ");
+}
+
+// The timeout alone cannot tell a slow worker bundle download from a worker
+// that loaded and hung. Sent as Sentry `extra`, never in the message, which
+// is the grouping key.
+function workerLoadDiagnostics(workerUrl) {
+  return {
+    workerScript: performance.getEntriesByName(workerUrl.href).length
+      ? "downloaded"
+      : "not downloaded",
+    visibility: document.visibilityState,
+    connection: navigator.connection?.effectiveType,
+    downlinkMbps: navigator.connection?.downlink,
+  };
+}
+
+async function waitForPhpWorkerReady(scopeId, runtimeId, worker, workerUrl) {
   await new Promise((resolve, reject) => {
+    const fail = (error) => {
+      window.clearTimeout(timeoutId);
+      worker.removeEventListener("message", onWorkerMessage);
+      worker.removeEventListener("error", onWorkerError);
+      reject(error);
+    };
     const timeoutId = window.setTimeout(() => {
-      reject(
-        new Error(
-          `Timed out while waiting for php-worker readiness for ${runtimeId}.`,
-        ),
+      const error = new Error(
+        `Timed out while waiting for php-worker readiness for ${runtimeId}.`,
       );
+      error.diagnostics = workerLoadDiagnostics(workerUrl);
+      fail(error);
     }, 30000);
+
+    // A script that fails to load must fail the boot now, once, instead of
+    // also tripping the timeout 30 s later.
+    const onWorkerError = (event) =>
+      fail(new Error(describeWorkerError(event)));
 
     const onWorkerMessage = (event) => {
       const message = event.data;
 
       if (message?.kind === "worker-startup-error") {
-        window.clearTimeout(timeoutId);
-        worker.removeEventListener("message", onWorkerMessage);
-        reject(
-          new Error(message.detail || "php-worker failed during startup."),
-        );
+        fail(new Error(message.detail || "php-worker failed during startup."));
         return;
       }
 
@@ -141,10 +172,12 @@ async function waitForPhpWorkerReady(scopeId, runtimeId, worker) {
 
       window.clearTimeout(timeoutId);
       worker.removeEventListener("message", onWorkerMessage);
+      worker.removeEventListener("error", onWorkerError);
       resolve();
     };
 
     worker.addEventListener("message", onWorkerMessage);
+    worker.addEventListener("error", onWorkerError);
   });
 }
 
@@ -278,11 +311,9 @@ async function bootstrapRemote() {
   });
 
   if (disposed) return;
+  let workerUrl;
   if (!phpWorker) {
-    const workerUrl = new URL(
-      "../../dist/php-worker.bundle.js",
-      import.meta.url,
-    );
+    workerUrl = new URL("../../dist/php-worker.bundle.js", import.meta.url);
     // Cache-bust the worker bundle (fixed filename, not SW-cached) so a redeploy
     // never serves a stale runtime from the browser HTTP cache.
     workerUrl.searchParams.set("v", BUILD_VERSION);
@@ -293,16 +324,6 @@ async function bootstrapRemote() {
       workerUrl.searchParams.set("opcache", opcache);
     }
     phpWorker = new Worker(workerUrl, { type: "module" });
-    phpWorker.addEventListener("error", (event) => {
-      const parts = [
-        event.message || "php-worker failed before signalling readiness.",
-        event.filename ? `file=${event.filename}` : "",
-        event.lineno ? `line=${event.lineno}` : "",
-      ].filter(Boolean);
-      const detail = parts.join(" | ");
-      setRemoteProgress(detail);
-      emit(scopeId, { kind: "error", detail });
-    });
   }
 
   // Listen to bootstrap progress from the worker via the shell channel
@@ -333,6 +354,7 @@ async function bootstrapRemote() {
     scopeId,
     runtime.id,
     phpWorker,
+    workerUrl,
   );
   phpWorker.postMessage({
     kind: "configure-blueprint",
@@ -346,6 +368,12 @@ async function bootstrapRemote() {
     clean: forceCleanBoot,
   });
   await workerReadyPromise;
+  // Errors before readiness fail the boot inside waitForPhpWorkerReady().
+  phpWorker.addEventListener("error", (event) => {
+    const detail = describeWorkerError(event);
+    setRemoteProgress(detail);
+    emit(scopeId, { kind: "error", detail });
+  });
   setRemoteProgress(`php-worker ready for ${runtime.id}.`, 0.16);
 
   saveSessionState(scopeId, {
@@ -379,5 +407,6 @@ bootstrapTask.catch((error) => {
     detail: [String(error?.message || error), error?.stack]
       .filter(Boolean)
       .join("\n"),
+    diagnostics: error?.diagnostics,
   });
 });

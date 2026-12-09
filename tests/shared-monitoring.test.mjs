@@ -226,4 +226,15 @@ describe("runtimeErrorExtra", () => {
       source: "service-worker",
     });
   });
+
+  it("forwards boot diagnostics outside the grouping message", () => {
+    const diagnostics = {
+      workerScript: "not downloaded",
+      visibility: "hidden",
+    };
+    assert.deepStrictEqual(runtimeErrorExtra({ detail: "x", diagnostics }), {
+      source: "runtime",
+      diagnostics,
+    });
+  });
 });
