@@ -85,8 +85,10 @@ Free, but leaves "executed but never checked" code invisible.
   `github.com/<owner>/<repo>/archive/refs/...` URLs, so every condition of that
   branch could change unnoticed; `resolveCatalogRelease` never saw a catalog key
   that differs from its `dirname`; and every replacement in `escapeHtml` of
-  `html-url-rewrite.js` survived because nothing imports it (`sw.js` and
-  `php-worker.js` use the copy in `protocol.js`): dead code.
+  `html-url-rewrite.js` survived. `rewriteHtmlDocument` uses it to re-encode a
+  decoded URL before putting it back between quotes, which is what stops a
+  value with an encoded quote from closing the attribute (reflected XSS); no
+  test checked that output.
 
 ## Decision
 
