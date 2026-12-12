@@ -245,6 +245,15 @@ describe("rewriteHtmlAttributeUrl edge cases", () => {
     );
     // Everything htmlspecialchars() emits decodes, and only once.
     assert.equal(decodeHtmlAttributeEntities("&lt;b&gt;&amp;lt;"), "<b>&lt;");
+    assert.strictEqual(
+      decodeHtmlAttributeEntities("&#38;lt;&#x26;#62;"),
+      "&lt;&#62;",
+    );
+    assert.strictEqual(decodeHtmlAttributeEntities("&#X10FFFF;"), "\u{10ffff}");
+    assert.strictEqual(
+      decodeHtmlAttributeEntities("&#x110000;&#1114112;&amp;"),
+      "&#x110000;&#1114112;&",
+    );
     assert.equal(
       rewriteHtmlAttributeUrl("&#47;admin&amp;x=1", scope),
       "/playground/s/r/admin&x=1",

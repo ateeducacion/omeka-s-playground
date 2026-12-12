@@ -66,11 +66,10 @@ export function decodeHtmlAttributeEntities(value) {
   // start of another entity in a later pass.
   return value.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu, (match, body) => {
     const lower = body.toLowerCase();
-    if (lower.startsWith("#x")) {
-      return String.fromCodePoint(Number.parseInt(body.slice(2), 16));
-    }
     if (lower.startsWith("#")) {
-      return String.fromCodePoint(Number.parseInt(body.slice(1), 10));
+      const hex = lower.startsWith("#x");
+      const point = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return point <= 0x10ffff ? String.fromCodePoint(point) : match;
     }
     return Object.hasOwn(NAMED_HTML_ENTITIES, lower)
       ? NAMED_HTML_ENTITIES[lower]
