@@ -46,6 +46,10 @@ describe("isHostStaticPath", () => {
 });
 
 describe("rewriteHtmlAttributeUrl — GitHub Pages base path", () => {
+  it("keeps the scoped base itself as it is", () => {
+    assert.equal(rewriteHtmlAttributeUrl(SCOPED, SCOPE), SCOPED);
+  });
+
   it("scopes bare Omeka asset paths into the playground runtime", () => {
     assert.equal(
       rewriteHtmlAttributeUrl("/application/asset/css/style.css", SCOPE),
@@ -171,6 +175,19 @@ describe("rewriteHtmlDocument", () => {
     assert.match(out, /src="\/omeka-s-playground\/assets\/samples\/foo\.png"/);
   });
 
+  it("re-encodes decoded values so they cannot close the attribute", () => {
+    // The rewrite decodes entities; a value that stays as it is (relative,
+    // cross-origin, javascript:) must be encoded again before it goes back
+    // between the quotes, or &quot; would become a real quote (XSS).
+    for (const value of [
+      "page.php?a=1&amp;b=&quot;&gt;&lt;img src=x onerror=alert(1)&gt;",
+      "https://other.test/?q=&#39;&gt;&lt;b&gt;",
+    ]) {
+      const html = `<a href="${value}">x</a>`;
+      assert.equal(rewriteHtmlDocument(html, SCOPE), html);
+    }
+  });
+
   it("handles HTML-escaped asset paths from Omeka", () => {
     const html =
       '<link href="&#x2F;omeka-s-playground&#x2F;application&#x2F;asset&#x2F;css&#x2F;style.css">';
@@ -225,6 +242,17 @@ describe("rewriteHtmlAttributeUrl edge cases", () => {
     assert.equal(
       decodeHtmlAttributeEntities("&#47;a&colon;b&nbsp;"),
       "/a:b&nbsp;",
+    );
+    // Everything htmlspecialchars() emits decodes, and only once.
+    assert.equal(decodeHtmlAttributeEntities("&lt;b&gt;&amp;lt;"), "<b>&lt;");
+    assert.strictEqual(
+      decodeHtmlAttributeEntities("&#38;lt;&#x26;#62;"),
+      "&lt;&#62;",
+    );
+    assert.strictEqual(decodeHtmlAttributeEntities("&#X10FFFF;"), "\u{10ffff}");
+    assert.strictEqual(
+      decodeHtmlAttributeEntities("&#x110000;&#1114112;&amp;"),
+      "&#x110000;&#1114112;&",
     );
     assert.equal(
       rewriteHtmlAttributeUrl("&#47;admin&amp;x=1", scope),

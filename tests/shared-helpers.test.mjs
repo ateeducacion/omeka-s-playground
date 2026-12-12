@@ -32,6 +32,33 @@ describe("parseGitHubArchiveUrl", () => {
     assert.equal(parseGitHubArchiveUrl("http://[bad", "not a base"), null);
     assert.equal(parseGitHubArchiveUrl(undefined), null);
   });
+
+  it("parses github.com archive URLs, keeping slashes in the ref", () => {
+    const url = "https://WWW.GitHub.com/o/r/archive/refs/heads/feat/x%2By.zip";
+    assert.deepEqual(parseGitHubArchiveUrl(url), {
+      owner: "o",
+      repo: "r",
+      refType: "heads",
+      ref: "feat/x+y",
+      sourceUrl: "https://www.github.com/o/r/archive/refs/heads/feat/x%2By.zip",
+    });
+  });
+
+  it("rejects archive-like URLs that are not GitHub ref archives", () => {
+    for (const url of [
+      "https://gitlab.com/o/r/archive/refs/heads/main.zip",
+      "https://github.com/o/r/zipball/refs/heads/main.zip",
+      "https://github.com/o/r/archive/main.zip",
+      "https://github.com/o/r/archive/x/heads/main.zip",
+      "https://github.com/o/r/archive/refs/pull/1.zip",
+      "https://codeload.github.com/o/r/tar.gz/refs/heads/main",
+      "https://codeload.github.com/o/r/zip/x/heads/main",
+      "https://codeload.github.com/o/r/zip/refs/pull/1",
+      "https://codeload.github.com/o/r/zip/main",
+    ]) {
+      assert.equal(parseGitHubArchiveUrl(url), null, url);
+    }
+  });
 });
 
 describe("protocol helpers", () => {

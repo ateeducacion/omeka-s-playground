@@ -356,3 +356,109 @@ describe("spawn command edge cases", () => {
     assert.equal(typeof handler, "function");
   });
 });
+
+describe("shell token stripping per operator", () => {
+  const job = "/www/omeka/application/data/scripts/perform-job.php";
+
+  it("strips every supported operator with a following target", () => {
+    for (const operator of [">", ">>", "<", "1>", "1>>", "2>", "2>>"]) {
+      assert.deepEqual(
+        stripTrailingShellTokens([job, "--x", operator, "/dev/null"]),
+        { args: [job, "--x"], backgroundRequested: false },
+        operator,
+      );
+    }
+  });
+
+  it("strips attached redirections and fd duplication", () => {
+    for (const token of [
+      "2>&1",
+      "1>&2",
+      "1>/dev/null",
+      "2>>/tmp/e",
+      "<in.txt",
+      "2>err.log",
+    ]) {
+      assert.deepEqual(
+        stripTrailingShellTokens([job, "--job-id", token]),
+        { args: [job, "--job-id"], backgroundRequested: false },
+        token,
+      );
+    }
+  });
+
+  it("marks a trailing background operator and keeps inner ampersands", () => {
+    assert.deepEqual(stripTrailingShellTokens([job, "&"]), {
+      args: [job],
+      backgroundRequested: true,
+    });
+    assert.deepEqual(stripTrailingShellTokens([job, "a&b"]), {
+      args: [job, "a&b"],
+      backgroundRequested: false,
+    });
+  });
+});
+
+describe("spawn command option parsing per flag", () => {
+  const job = "/www/omeka/application/data/scripts/perform-job.php";
+
+  it("accepts every standalone and value-carrying PHP option", () => {
+    for (const option of ["-n", "--no-php-ini"]) {
+      assert.equal(
+        parseSpawnCommand(["php", option, job]).spec.phpOptions[0],
+        option,
+      );
+    }
+    for (const option of ["-c", "--php-ini", "-d", "-z"]) {
+      const parsed = parseSpawnCommand(["php", option, "value", job]);
+      assert.deepEqual(parsed.spec.phpOptions, [option, "value"], option);
+      assert.match(
+        parseSpawnCommand(["php", option]).error,
+        new RegExp(`Missing value for PHP option: ${option}`),
+      );
+    }
+  });
+
+  it("accepts both builtin version flags and rejects extra arguments", () => {
+    for (const flag of ["--version", "-v"]) {
+      assert.equal(parseSpawnCommand(["php", flag]).spec.builtinFlag, flag);
+    }
+    assert.equal(parseSpawnCommand(["php", "--version", "extra"]).exitCode, 1);
+    assert.equal(parseSpawnCommand(["php", "-v", "--extra"]).exitCode, 1);
+    assert.equal(parseSpawnCommand(["php", "-r"]).exitCode, 1);
+    assert.equal(parseSpawnCommand(["php", "-r", "a", "b"]).exitCode, 1);
+  });
+});
+
+describe("buildSpawnProgram result handling", () => {
+  it("exits 0 when the executor omits an exit code and omits empty streams", async () => {
+    const program = buildSpawnProgram(async () => ({}));
+    const api = createMockProcessApi();
+    await program(["php", "--version"], api);
+    assert.equal(api.collected.stdout, "");
+    assert.equal(api.collected.stderr, "");
+    assert.equal(api.collected.exitCode, 0);
+  });
+
+  it("forwards only the streams that are present", async () => {
+    const program = buildSpawnProgram(async () => ({ stderr: "warn\n" }));
+    const api = createMockProcessApi();
+    await program(["php", "--version"], api);
+    assert.equal(api.collected.stdout, "");
+    assert.equal(api.collected.stderr, "warn\n");
+    assert.equal(api.collected.exitCode, 0);
+  });
+
+  it("restores the spawn depth after an executor throws", async () => {
+    let calls = 0;
+    const program = buildSpawnProgram(async () => {
+      calls += 1;
+      throw new Error("boom");
+    });
+    const api = createMockProcessApi();
+    await program(["php", "--version"], api);
+    await program(["php", "--version"], api);
+    assert.equal(calls, 2, "a failed spawn must not consume the depth budget");
+    assert.equal(api.collected.exitCode, 1);
+  });
+});

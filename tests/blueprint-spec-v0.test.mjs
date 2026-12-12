@@ -392,6 +392,24 @@ describe("resolveCatalogRelease", () => {
     },
   };
 
+  it("finds the add-on by its catalog key or by its dirname", () => {
+    const named = {
+      "Foundation S": {
+        dirname: "FoundationS",
+        latest_version: "2.0.0",
+        versions: { "2.0.0": { download_url: "https://e.org/fs.zip" } },
+      },
+    };
+    assert.equal(
+      resolveCatalogRelease(named, "foundation s"),
+      "https://e.org/fs.zip",
+    );
+    assert.equal(
+      resolveCatalogRelease(named, "foundations"),
+      "https://e.org/fs.zip",
+    );
+  });
+
   it("finds the add-on by name, case-insensitively, at the latest or the requested version", () => {
     assert.equal(
       resolveCatalogRelease(catalog, "Foundation"),
@@ -405,6 +423,10 @@ describe("resolveCatalogRelease", () => {
 
   it("fails clearly for an unknown add-on or version", () => {
     assert.throws(() => resolveCatalogRelease(catalog, "Nope"), /Nope/u);
+    assert.throws(
+      () => resolveCatalogRelease({ bare: { dirname: "bare" } }, "bare"),
+      /no release ""/u,
+    );
     assert.throws(
       () => resolveCatalogRelease(catalog, "foundation", "9.9"),
       /9\.9/u,

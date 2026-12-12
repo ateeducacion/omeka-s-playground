@@ -231,3 +231,88 @@ describe("phpResponseToResponse", () => {
     assert.equal(await response.text(), "made");
   });
 });
+
+describe("MIME mapping for static files", () => {
+  it("maps every supported extension and falls back to octet-stream", () => {
+    const expected = {
+      css: "text/css; charset=utf-8",
+      gif: "image/gif",
+      html: "text/html; charset=utf-8",
+      ico: "image/x-icon",
+      jpeg: "image/jpeg",
+      jpg: "image/jpeg",
+      js: "application/javascript; charset=utf-8",
+      json: "application/json; charset=utf-8",
+      map: "application/json; charset=utf-8",
+      png: "image/png",
+      svg: "image/svg+xml",
+      txt: "text/plain; charset=utf-8",
+      webp: "image/webp",
+      woff: "font/woff",
+      woff2: "font/woff2",
+      xml: "application/xml; charset=utf-8",
+    };
+    for (const [extension, contentType] of Object.entries(expected)) {
+      const raw = createFakeRawPhp({
+        files: { [`${ROOT}/f.${extension}`]: "x" },
+      });
+      const response = wrapPhpInstance(raw).serveStatic(`/f.${extension}`);
+      assert.equal(
+        response.headers.get("content-type"),
+        contentType,
+        extension,
+      );
+    }
+    const unknown = createFakeRawPhp({ files: { [`${ROOT}/f.unknown`]: "x" } });
+    assert.equal(
+      wrapPhpInstance(unknown)
+        .serveStatic("/f.unknown")
+        .headers.get("content-type"),
+      "application/octet-stream",
+    );
+  });
+});
+
+describe("wrapPhpInstance CGI variables", () => {
+  it("pins protocol, client address and user agent", async () => {
+    const { raw, php } = setup();
+    await php.request(new Request("http://x.test/"));
+    const server = raw.runs[0].$_SERVER;
+    assert.equal(server.SERVER_PROTOCOL, "HTTP/1.1");
+    assert.equal(server.REMOTE_ADDR, "127.0.0.1");
+    assert.equal(server.HTTP_USER_AGENT, "OmekaPlayground/1.0 (WASM)");
+    assert.equal(server.QUERY_STRING, "");
+  });
+
+  it("parses query-only URLs and keeps a body length only for body methods", async () => {
+    const { raw, php } = setup();
+    await php.request({ url: "?only=1", method: "GET", headers: {} });
+    assert.equal(raw.runs[0].$_SERVER.QUERY_STRING, "only=1");
+    assert.equal(raw.runs[0].$_SERVER.REQUEST_URI, "?only=1");
+
+    await php.request({
+      url: "/upload.php",
+      method: "POST",
+      headers: { "content-length": "3", "x-extra": "v" },
+      body: new TextEncoder().encode("abc"),
+    });
+    assert.equal(raw.runs[1].$_SERVER.CONTENT_LENGTH, "3");
+
+    await php.request({ url: "/x", method: "HEAD", headers: {} });
+    assert.equal("CONTENT_LENGTH" in raw.runs[2].$_SERVER, false);
+    assert.equal("content-length" in raw.runs[2].headers, false);
+  });
+
+  it("finds Set-Cookie case-insensitively and trims the cookie name and value", async () => {
+    const { raw, php } = setup({}, () => ({
+      headers: {
+        "x-other": ["a"],
+        "Set-Cookie": ["  sid  =  value  ; path=/"],
+      },
+      body: "ok",
+    }));
+    await php.request(new Request("http://x.test/"));
+    await php.request(new Request("http://x.test/"));
+    assert.equal(raw.runs[1].$_SERVER.HTTP_COOKIE, "sid=value");
+  });
+});

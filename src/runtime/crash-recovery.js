@@ -11,7 +11,7 @@
 import { OMEKA_FILES_PATH, PLAYGROUND_DB_PATH } from "./bootstrap.js";
 
 const FILEDIR_PATH = OMEKA_FILES_PATH;
-const DEFAULT_MAX_CRASH_FILEDIR_BYTES = 16 * 1024 * 1024;
+export const DEFAULT_MAX_CRASH_FILEDIR_BYTES = 16 * 1024 * 1024;
 
 /**
  * Determine whether an error represents a fatal, unrecoverable WASM crash.

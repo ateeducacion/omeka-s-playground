@@ -23,3 +23,8 @@ playwright-report/
 sw.bundle.js
 sw.bundle.js.map
 coverage/
+
+# Mutation testing (StrykerJS): reports and sandboxes
+reports/
+.stryker-tmp/
+stryker.log

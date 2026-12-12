@@ -17,7 +17,7 @@ OMEKA_REF_BRANCH ?=
 #   make bundle OMEKA_VERSION=4.1.1
 #   make bundle OMEKA_VERSION=4.3.0-alpha OMEKA_REF=https://github.com/<org>/omeka-s.git OMEKA_REF_BRANCH=<branch>
 
-.PHONY: help up deps build-version prepare bundle bundle-all bundle-4.1.1 bundle-4.2.1 bundle-4.3.0-alpha serve clean reset test coverage lint format
+.PHONY: help up deps build-version prepare bundle bundle-all bundle-4.1.1 bundle-4.2.1 bundle-4.3.0-alpha serve clean reset test coverage test-mutation lint format
 
 help:
 	@printf '%s\n' \
@@ -94,6 +94,12 @@ test: build-version
 coverage: build-version
 	mkdir -p coverage
 	npx c8 --all --src . --include='*.js' --include='src/**' --include='lib/**' --include='scripts/**' --exclude='src/generated/**' --exclude='**/*.config.*' --exclude='sw.bundle.js' --reporter=lcovonly --reporter=text-summary --report-dir=coverage node --test tests/*.test.mjs
+
+# Mutation testing (StrykerJS, ADR-0036): incremental; the exact scope
+# (shared, runtime, SW/worker) is in stryker.config.json. Report in
+# reports/mutation/index.html.
+test-mutation: build-version
+	npx stryker run
 
 test-e2e:
 	npm run test:e2e

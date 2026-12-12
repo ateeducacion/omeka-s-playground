@@ -28,6 +28,7 @@ uses the external proxy configured in `playground.config.json`.
 | Build one version | `make bundle OMEKA_VERSION=<version>` |
 | Build supported versions | `make bundle-all` |
 | Build and serve | `make up` |
+| Mutation tests (slow, incremental) | `make test-mutation` |
 | Serve existing assets | `make serve` (port 8080) |
 
 Use Node >= 22.15 for native zstd bundle building, npm, Composer, and Git.
@@ -104,7 +105,8 @@ A reload may not settle at `load`; use the existing spec's reload/readiness patt
 ## Verification and debugging
 
 Use `package.json`, `Makefile`, and `playwright.config.mjs` for current commands
-and runner settings. `make test` runs Node unit tests; `make lint` checks code;
+and runner settings. `make test` runs Node unit tests; `make test-mutation` runs
+the slow, manual mutation tests (ADR-0036); `make lint` checks code;
 `make format` applies formatting; `npm run test:e2e` runs browser tests.
 Run checks appropriate to the changed behavior. Documentation-only edits need
 link/frontmatter checks; they do not require rebuilding PHP or running every E2E.

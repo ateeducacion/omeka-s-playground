@@ -641,3 +641,235 @@ test("a scope URL without a trailing slash is treated as the base path", async (
     "shell",
   );
 });
+
+test("every host-static prefix stays out of the runtime scope", async () => {
+  await loadSw();
+  for (const path of [
+    "/assets/app.js",
+    "/src/shared/config.js",
+    "/vendor/lib.js",
+    "/dist/php.wasm",
+    "/sw.js",
+    "/remote.html",
+    "/index.html",
+    "/favicon.ico",
+  ]) {
+    onNetwork(`${ORIGIN}${path}`, () => new Response(`host:${path}`));
+    const { response } = dispatchFetch(
+      request(path, { referrer: `${ORIGIN}/playground/s1/r1/admin` }),
+    );
+    assert.equal(await (await response).text(), `host:${path}`, path);
+  }
+  assert.equal(
+    FakeBroadcastChannel.instances.filter((channel) =>
+      channel.name.startsWith("omeka-playground-php:"),
+    ).length,
+    0,
+    "host assets never reach the PHP bridge",
+  );
+
+  // The bare prefix without its trailing slash is an app path, not a host one.
+  onNetwork(`${ORIGIN}/assets`, () => new Response("app asset"));
+  const background = await phpRoundTrip(
+    request("/assets", { referrer: `${ORIGIN}/playground/s1/r1/admin` }),
+    {
+      kind: "http-response",
+      response: {
+        body: "scoped",
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "text/plain" },
+      },
+    },
+  );
+  assert.equal(await (await background.response).text(), "scoped");
+
+  // Omeka's own assets exist only inside the core bundle and must be scoped.
+  const ownAsset = await phpRoundTrip(
+    request("/application/asset/css/style.css", {
+      referrer: `${ORIGIN}/playground/s1/r1/admin`,
+    }),
+    {
+      kind: "http-response",
+      response: {
+        body: "body{}",
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "text/css" },
+      },
+    },
+  );
+  assert.equal(
+    ownAsset.message.request.url,
+    `${ORIGIN}/application/asset/css/style.css`,
+  );
+});
+
+test("one PHP bridge is reused for every request in a scope", async () => {
+  await loadSw();
+  for (const path of ["/playground/s1/r1/a", "/playground/s1/r1/b"]) {
+    const roundTrip = await phpRoundTrip(request(path), {
+      kind: "http-response",
+      response: {
+        body: "ok",
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "text/plain" },
+      },
+    });
+    await roundTrip.response;
+  }
+  assert.equal(
+    FakeBroadcastChannel.instances.filter(
+      (channel) => channel.name === createPhpBridgeChannel("s1"),
+    ).length,
+    1,
+  );
+});
+
+test("the scoped base without a trailing slash is forwarded at the root", async () => {
+  await loadSw();
+  const roundTrip = await phpRoundTrip(request("/playground/s1/r1"), {
+    kind: "http-response",
+    response: {
+      body: "root",
+      status: 200,
+      statusText: "OK",
+      headers: { "content-type": "text/plain" },
+    },
+  });
+  assert.equal(roundTrip.message.request.url, `${ORIGIN}/`);
+  assert.equal(await (await roundTrip.response).text(), "root");
+});
+
+test("only HTML bodies are rewritten; JSON passes through unchanged", async () => {
+  await loadSw();
+  const payload = '{"html":"<a href=\\"/admin\\">x</a>"}';
+  const roundTrip = await phpRoundTrip(request("/playground/s1/r1/api"), {
+    kind: "http-response",
+    response: {
+      body: payload,
+      status: 200,
+      statusText: "OK",
+      headers: { "content-type": "application/json" },
+    },
+  });
+  assert.equal(await (await roundTrip.response).text(), payload);
+});
+
+test("POST bodies are buffered for the worker and GET carries none", async () => {
+  await loadSw();
+  const post = await phpRoundTrip(
+    request("/playground/s1/r1/admin", {
+      method: "POST",
+      body: "title=Hi",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+    }),
+    {
+      kind: "http-response",
+      response: {
+        body: "ok",
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "text/plain" },
+      },
+    },
+  );
+  const sent = post.message;
+  assert.equal(new TextDecoder().decode(sent.request.body), "title=Hi");
+
+  const get = await phpRoundTrip(request("/playground/s1/r1/admin"), {
+    kind: "http-response",
+    response: {
+      body: "ok",
+      status: 200,
+      statusText: "OK",
+      headers: { "content-type": "text/plain" },
+    },
+  });
+  assert.equal(get.message.request.body, null);
+});
+
+test("a subpath scope without a trailing slash keeps its base in redirects", async () => {
+  await loadSw({ scope: `${ORIGIN}/app` });
+  const event = dispatchFetch(
+    request("/admin?page=2", {
+      referrer: `${ORIGIN}/app/playground/s1/r1/dashboard`,
+      mode: "navigate",
+    }),
+  );
+  const response = await event.response;
+  assert.equal(response.status, 302);
+  assert.equal(
+    response.headers.get("location"),
+    `${ORIGIN}/app/playground/s1/r1/admin?page=2`,
+  );
+});
+
+test("shell documents never reach the PHP bridge, even from a scoped page", async () => {
+  await loadSw();
+  for (const path of ["/", "/index.html", "/remote.html"]) {
+    onNetwork(`${ORIGIN}${path}`, () => new Response(`shell:${path}`));
+    const { response } = dispatchFetch(
+      request(path, { referrer: `${ORIGIN}/playground/s1/r1/admin` }),
+    );
+    assert.equal(await (await response).text(), `shell:${path}`, path);
+  }
+  assert.equal(
+    FakeBroadcastChannel.instances.filter((channel) =>
+      channel.name.startsWith("omeka-playground-php:"),
+    ).length,
+    0,
+  );
+});
+
+test("cross-origin redirects pass through unchanged", async () => {
+  await loadSw();
+  const roundTrip = await phpRoundTrip(request("/playground/s1/r1/admin"), {
+    kind: "http-response",
+    response: {
+      body: "",
+      status: 302,
+      statusText: "Found",
+      headers: {
+        location: "https://other.test/elsewhere",
+        "content-type": "text/plain",
+      },
+    },
+  });
+  assert.equal(
+    roundTrip.response.headers.get("location"),
+    "https://other.test/elsewhere",
+  );
+
+  const local = await phpRoundTrip(request("/playground/s1/r1/admin"), {
+    kind: "http-response",
+    response: {
+      body: "",
+      status: 302,
+      statusText: "Found",
+      headers: { location: "/login?next=1#f", "content-type": "text/plain" },
+    },
+  });
+  assert.equal(
+    local.response.headers.get("location"),
+    "/playground/s1/r1/login?next=1#f",
+  );
+});
+
+test("worker errors become escaped, uncached HTML pages", async () => {
+  await loadSw();
+  const roundTrip = await phpRoundTrip(request("/playground/s1/r1/admin"), {
+    kind: "error",
+    error: '<b>boom</b> & "x"',
+  });
+  assert.equal(roundTrip.response.status, 500);
+  assert.equal(
+    roundTrip.response.headers.get("content-type"),
+    "text/html; charset=utf-8",
+  );
+  assert.equal(roundTrip.response.headers.get("cache-control"), "no-store");
+  const body = await roundTrip.response.text();
+  assert.match(body, /&lt;b&gt;boom&lt;\/b&gt; &amp; &quot;x&quot;/u);
+  assert.doesNotMatch(body, /<b>boom<\/b>/u);
+});

@@ -19,6 +19,19 @@ make bundle
 make serve
 ```
 
+Mutation testing is an opt-in local command:
+
+```bash
+make test-mutation    # incremental StrykerJS run over the configured scope
+```
+
+It mutates `src/shared/**`, the blueprint editor core, the persistence/recovery
+runtime modules, `spawn-handler.js`, `sw.js` and `php-worker.js`; reports go to
+`reports/mutation/` and incremental state stays in
+`reports/mutation/stryker-incremental.json`. It is deliberately not part of CI
+and has no score threshold. See [ADR-0036](architecture/adr/ADR-0036-mutation-testing-pilot-with-strykerjs.md)
+for the rationale, scope exclusions, survivor triage and measured results.
+
 Common targeted syntax checks:
 
 ```bash

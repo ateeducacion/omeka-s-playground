@@ -614,3 +614,101 @@ describe("buildEffectivePlaygroundConfig", () => {
     assert.equal(effective.admin.email, "super@example.com");
   });
 });
+
+describe("default blueprint contract", () => {
+  const config = {
+    siteTitle: "T",
+    locale: "en",
+    timezone: "UTC",
+    admin: { username: "root", email: "r@x", password: "pw" },
+    defaults: { phpVersion: "8.3", omekaVersion: "4.2.1" },
+  };
+
+  it("pins every documented default field", () => {
+    assert.deepEqual(buildDefaultBlueprint(config), {
+      $schema:
+        "https://omeka-s-contrib.github.io/omeka-s-blueprints/schema/v0/blueprint-schema.json",
+      meta: {
+        title: "T Blueprint",
+        author: "omeka-s-playground",
+        description: "Default Omeka S Playground blueprint.",
+      },
+      preferredVersions: { php: "8.3", omeka: "4.2.1" },
+      install: { title: "T", locale: "en", timezone: "UTC" },
+      users: [
+        {
+          username: "root",
+          email: "r@x",
+          password: "pw",
+          role: "global_admin",
+          isActive: true,
+        },
+      ],
+      themes: [],
+      modules: [],
+      itemSets: [
+        {
+          title: "Playground Collection",
+          description:
+            "Default collection created from the Omeka S Playground blueprint.",
+          onError: "skip",
+        },
+      ],
+      items: [
+        {
+          title: "Openverse Sample Image",
+          description:
+            "Sample item created automatically from the default blueprint.",
+          creator: "Openverse",
+          itemSets: ["Playground Collection"],
+          media: [
+            {
+              type: "url",
+              url: "./assets/samples/playground-sample.png",
+              title: "Playground sample image",
+            },
+          ],
+          onError: "skip",
+        },
+      ],
+      "x-playground": {
+        landingPage: "/admin",
+        debug: { enabled: false },
+      },
+    });
+  });
+
+  it("falls back to the default runtime and then to shipped versions", () => {
+    const fromRuntime = buildDefaultBlueprint({
+      ...config,
+      defaults: undefined,
+      runtimes: [{ phpVersion: "8.2", omekaVersion: "4.1.1", default: true }],
+    });
+    assert.deepEqual(fromRuntime.preferredVersions, {
+      php: "8.2",
+      omeka: "4.1.1",
+    });
+    const shipped = buildDefaultBlueprint({
+      ...config,
+      defaults: undefined,
+      runtimes: [{ phpVersion: "8.4", omekaVersion: "4.3.0-alpha" }],
+    });
+    assert.deepEqual(shipped.preferredVersions, {
+      php: "8.4",
+      omeka: "4.3.0-alpha",
+    });
+  });
+
+  it("rejects blueprint users without email or password", () => {
+    assert.throws(
+      () =>
+        normalizeBlueprint(
+          {
+            users: [{ email: "a@x", password: "p" }, { username: "x" }],
+          },
+          config,
+        ),
+      /must include email and password/u,
+    );
+  });
+});
