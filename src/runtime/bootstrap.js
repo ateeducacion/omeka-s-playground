@@ -937,8 +937,8 @@ foreach ($siteSpecs as $siteSpec) {
         'o:title' => $title,
         'o:theme' => $themeName,
         'o:is_public' => array_key_exists('isPublic', $siteSpec) ? (bool) $siteSpec['isPublic'] : true,
-        // as in the admin form and Omeka-S-Cli
-        'o:assign_new_items' => true,
+        // default on, as in the admin form and Omeka-S-Cli
+        'o:assign_new_items' => array_key_exists('assignNewItems', $siteSpec) ? (bool) $siteSpec['assignNewItems'] : true,
         'o:item_pool' => [],
       ];
       if ($slug !== '') {

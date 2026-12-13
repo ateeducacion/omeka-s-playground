@@ -428,6 +428,20 @@ describe("normalizeBlueprint", () => {
     assert.equal(result.site.slug, "site-b");
   });
 
+  it("keeps assignNewItems: false and defaults it to true", () => {
+    const result = normalizeBlueprint(
+      {
+        sites: [
+          { title: "Site A", slug: "site-a", assignNewItems: false },
+          { title: "Site B", slug: "site-b" },
+        ],
+      },
+      baseConfig,
+    );
+    assert.equal(result.sites[0].assignNewItems, false);
+    assert.equal(result.sites[1].assignNewItems, true);
+  });
+
   it("defaults the first site when no setAsDefault is given in a sites array", () => {
     const result = normalizeBlueprint(
       { sites: [{ title: "Site A" }, { title: "Site B" }] },
