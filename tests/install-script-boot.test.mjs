@@ -95,7 +95,11 @@ describe("playground-install.php vocabularies and resource templates", () => {
         "$apiManager->update('sites', $site->getId(), $payload",
       ),
     );
-    assert.ok(bootstrapSrc.includes("'o:assign_new_items' => true"));
+    assert.ok(
+      bootstrapSrc.includes(
+        "'o:assign_new_items' => array_key_exists('assignNewItems', $siteSpec) ? (bool) $siteSpec['assignNewItems'] : true",
+      ),
+    );
   });
 
   it("finds existing ones by namespace URI and label, not by id", () => {

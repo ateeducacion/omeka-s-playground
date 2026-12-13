@@ -239,6 +239,7 @@ function normalizeSiteSpec(site, fallbackTitle) {
     summary: typeof site.summary === "string" ? site.summary : "",
     theme: String(site.theme || "default").trim(),
     isPublic: site.isPublic !== false,
+    assignNewItems: site.assignNewItems !== false,
     setAsDefault: site.setAsDefault === true,
     permissions: normalizeSitePermissions(site.permissions),
   };

@@ -265,14 +265,14 @@ in the browser: give a user a per-site role, flip a per-user setting, and assign
 items to individual sites.
 
 - `sites[]` accepts `title`, `slug`, `summary`, `theme`, `isPublic`,
-  `setAsDefault` and `permissions`.
+  `assignNewItems`, `setAsDefault` and `permissions`.
 - `slug` may only contain letters, digits, `_` and `-`, and is kept as written.
   Without one, Omeka S derives it from the title, and the title identifies the
   site on later boots.
 - A site that already exists (same slug, else same title) is left as it is, so
   changes made in the admin survive a reload. New sites add newly created items
-  automatically, as in the Omeka admin, and the administrator who creates them
-  is their owner and a site admin.
+  automatically, as in the Omeka admin, unless `assignNewItems` is `false`; the
+  administrator who creates them is their owner and a site admin.
 - `sites[].permissions[]` grants a blueprint **user** (by email) a site role of
   `viewer` (the default), `editor`, or `admin`. A missing permission is added on
   every boot; a user who already has another role keeps it (with a warning); no
@@ -531,7 +531,7 @@ What the Playground does with each top-level key of the shared format (`v0`):
 | `resourceTemplates` | Supported | All fields; see [Resource templates](#resource-templates) |
 | `settings` | Supported | Map or list, with imports |
 | `users` | Supported | Role `author` and display name = email by default, as in Omeka-S-Cli; a user without `password` gets the configured password |
-| `sites` | Supported | With `$import`, as Omeka-S-Cli does; `assignNewItems` is ignored |
+| `sites` | Supported | With `$import`, as Omeka-S-Cli does; `assignNewItems` applies when the site is created |
 | `itemSets`, `items` | Supported | Seeded once per scope; [portable JSON-LD](#portable-json-ld-content) `source` entries; [`onError`](#content-errors-onerror); media of type `url` |
 | `$import` | Supported | Every list the schema allows, and `sites`; see [Imports](#imports-import) |
 | `x-playground` | Supported | Playground settings and [portable JSON-LD content](#portable-json-ld-content) |
