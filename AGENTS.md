@@ -132,7 +132,6 @@ Load a skill when the task needs its guidance; apply only relevant checks.
 | [wasm-browser-runtime](.agents/skills/wasm-browser-runtime/SKILL.md) | MEMFS, extraction, journaling, routing/recovery |
 | [e2e-playwright](.agents/skills/e2e-playwright/SKILL.md) | Playwright test authoring and debugging |
 | [unit-testing](.agents/skills/unit-testing/SKILL.md) | Node unit tests and PHP generator checks |
-| [security-audit](.agents/skills/security-audit/SKILL.md) | Application vulnerability audits |
 | [github-actions-hardening](.agents/skills/github-actions-hardening/SKILL.md) | Writing or reviewing .github/workflows/*.yml |
 | [playwright-cli](.agents/skills/playwright-cli/SKILL.md) | Terminal-driven browser exploration |
 
@@ -144,13 +143,10 @@ those directories. Keep one copy. `gh skills` is an alias of `gh skill`.
 ```bash
 gh skill list --scope project
 gh skill update --dir .agents/skills --dry-run
-gh skill add cloudflare/security-audit-skill security-audit --agent github-copilot
-ln -s ../../.agents/skills/security-audit .claude/skills/security-audit
 ```
 
-The three vendored skills are `security-audit` (cloudflare/security-audit-skill),
-`github-actions-hardening` (github/awesome-copilot), and `playwright-cli`
-(microsoft/playwright-cli). Keep their contents and `metadata.github-*` provenance
+The two vendored skills are `github-actions-hardening` (github/awesome-copilot)
+and `playwright-cli` (microsoft/playwright-cli). Keep their contents and `metadata.github-*` provenance
 verbatim. Fix upstream and reinstall; do not edit the local copies. Domain skills
 remain local and have no GitHub provenance.
 
