@@ -705,11 +705,11 @@ describe("default blueprint contract", () => {
     const shipped = buildDefaultBlueprint({
       ...config,
       defaults: undefined,
-      runtimes: [{ phpVersion: "8.4", omekaVersion: "4.3.0-alpha" }],
+      runtimes: [{ phpVersion: "8.4", omekaVersion: "4.3.0" }],
     });
     assert.deepEqual(shipped.preferredVersions, {
       php: "8.4",
-      omeka: "4.3.0-alpha",
+      omeka: "4.3.0",
     });
   });
 

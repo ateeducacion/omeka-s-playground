@@ -7,7 +7,7 @@
   },
   "preferredVersions": {
     "php": "8.3",
-    "omeka": "4.2.1"
+    "omeka": "4.3.0"
   },
   "install": {
     "title": "Omeka S Playground",

@@ -309,7 +309,7 @@ describe("shell runtime selection", () => {
 
   it("boots clean when the blueprint source changed since the last boot", async (t) => {
     const env = await boot(t, {
-      query: "&php=8.2&omeka=4.3.0-alpha&opcache=0",
+      query: "&php=8.2&omeka=4.3.0&opcache=0",
       session: {
         [STATE_KEY]: JSON.stringify({
           runtimeId: "php84-omeka411",
@@ -320,7 +320,7 @@ describe("shell runtime selection", () => {
     });
     const url = env.frameUrl();
     assert.equal(url.searchParams.get("clean"), "1");
-    assert.equal(url.searchParams.get("runtime"), "php82-omeka430alpha");
+    assert.equal(url.searchParams.get("runtime"), "php82-omeka430");
     assert.equal(url.searchParams.get("path"), "/admin");
     assert.equal(url.searchParams.get("opcache"), "0");
     assert.equal(env.$("#info-opcache").checked, false);

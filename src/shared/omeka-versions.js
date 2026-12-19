@@ -35,21 +35,22 @@ export const OMEKA_VERSIONS = [
       repository: "https://github.com/ateeducacion/omeka-s.git",
       branch: "feature/experimental-sqlite-support-4.2",
     },
-    default: true,
+    default: false,
   },
   {
-    version: "4.3.0-alpha",
-    label: "Omeka S 4.3.0-alpha",
-    slug: "4.3.0-alpha",
-    manifestFile: "4.3.0-alpha.json",
-    bundleDir: "4.3.0-alpha",
-    phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
+    version: "4.3.0",
+    label: "Omeka S 4.3.0",
+    slug: "4.3.0",
+    manifestFile: "4.3.0.json",
+    bundleDir: "4.3.0",
+    // Omeka S 4.3 requires PHP 8.2 or later
+    phpVersions: ["8.2", "8.3", "8.4", "8.5"],
     source: {
       type: "git",
       repository: "https://github.com/ateeducacion/omeka-s.git",
-      branch: "feature/experimental-sqlite-support",
+      branch: "feature/experimental-sqlite-support-4.3",
     },
-    default: false,
+    default: true,
   },
 ];
 
@@ -147,7 +148,7 @@ export function resolveOmekaVersion(input) {
 
 /**
  * Build a runtime ID encoding both PHP version and Omeka version.
- * e.g., "php83-omeka421", "php83-omeka411", "php83-omeka430alpha".
+ * e.g., "php83-omeka421", "php83-omeka411", "php83-omeka430".
  */
 export function buildRuntimeId(phpVersion, omekaVersion) {
   const phpPart = `php${String(phpVersion).replace(".", "")}`;

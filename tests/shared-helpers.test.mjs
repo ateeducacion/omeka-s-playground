@@ -107,6 +107,6 @@ describe("runtime fetchManifest fallback", () => {
   });
 
   it("uses the default version manifest when none is given", () => {
-    assert.match(buildManifestUrl().href, /assets\/manifests\/4\.2\.1\.json$/);
+    assert.match(buildManifestUrl().href, /assets\/manifests\/4\.3\.0\.json$/);
   });
 });
