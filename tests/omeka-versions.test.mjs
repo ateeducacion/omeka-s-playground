@@ -22,10 +22,10 @@ import {
 } from "../src/shared/omeka-versions.js";
 
 describe("OMEKA_VERSIONS", () => {
-  it("includes the supported 4.1, 4.2, and 4.3 versions", () => {
+  it("includes the supported 4.1, 4.2, 4.3 and develop versions", () => {
     assert.deepEqual(
       OMEKA_VERSIONS.map((entry) => entry.version),
-      ["4.1.1", "4.2.1", "4.3.0"],
+      ["4.1.1", "4.2.1", "4.3.0", "develop"],
     );
     assert.equal(getDefaultOmekaVersion().version, "4.3.0");
     assert.equal(DEFAULT_OMEKA_VERSION, "4.3.0");
@@ -39,6 +39,7 @@ describe("OMEKA_VERSIONS", () => {
     assert.equal(branches["4.1.1"], "feature/experimental-sqlite-support-4.1");
     assert.equal(branches["4.2.1"], "feature/experimental-sqlite-support-4.2");
     assert.equal(branches["4.3.0"], "feature/experimental-sqlite-support-4.3");
+    assert.equal(branches.develop, "feature/experimental-sqlite-support");
   });
 
   it("exposes the full PHP matrix and a sensible default", () => {
@@ -114,6 +115,10 @@ describe("buildRuntimeId / parseRuntimeId", () => {
       omekaVersion: "4.1.1",
     });
 
+    assert.deepEqual(parseRuntimeId(buildRuntimeId("8.4", "develop")), {
+      phpVersion: "8.4",
+      omekaVersion: "develop",
+    });
     const id430 = buildRuntimeId("8.3", "4.3.0");
     assert.equal(id430, "php83-omeka430");
     assert.deepEqual(parseRuntimeId(id430), {
@@ -339,6 +344,20 @@ describe("version table and runtime id boundaries", () => {
           branch: "feature/experimental-sqlite-support-4.3",
         },
         default: true,
+      },
+      {
+        version: "develop",
+        label: "Omeka S develop",
+        slug: "develop",
+        manifestFile: "develop.json",
+        bundleDir: "develop",
+        phpVersions: ["8.2", "8.3", "8.4", "8.5"],
+        source: {
+          type: "git",
+          repository: "https://github.com/ateeducacion/omeka-s.git",
+          branch: "feature/experimental-sqlite-support",
+        },
+        default: false,
       },
     ]);
   });

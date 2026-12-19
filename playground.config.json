@@ -44,6 +44,13 @@
       "phpVersion": "8.3",
       "omekaVersion": "4.3.0",
       "default": true
+    },
+    {
+      "id": "php83-omekadevelop",
+      "label": "PHP 8.3 + Omeka S develop",
+      "phpVersion": "8.3",
+      "omekaVersion": "develop",
+      "default": false
     }
   ]
 }

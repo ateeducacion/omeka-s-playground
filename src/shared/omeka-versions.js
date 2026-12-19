@@ -52,6 +52,21 @@ export const OMEKA_VERSIONS = [
     },
     default: true,
   },
+  {
+    // Development version of Omeka S, from the SQLite branch of develop
+    version: "develop",
+    label: "Omeka S develop",
+    slug: "develop",
+    manifestFile: "develop.json",
+    bundleDir: "develop",
+    phpVersions: ["8.2", "8.3", "8.4", "8.5"],
+    source: {
+      type: "git",
+      repository: "https://github.com/ateeducacion/omeka-s.git",
+      branch: "feature/experimental-sqlite-support",
+    },
+    default: false,
+  },
 ];
 
 export const ALL_PHP_VERSIONS = ["8.1", "8.2", "8.3", "8.4", "8.5"];

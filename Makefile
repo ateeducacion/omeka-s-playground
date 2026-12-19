@@ -17,7 +17,7 @@ OMEKA_REF_BRANCH ?=
 #   make bundle OMEKA_VERSION=4.1.1
 #   make bundle OMEKA_VERSION=4.3.0 OMEKA_REF=https://github.com/<org>/omeka-s.git OMEKA_REF_BRANCH=<branch>
 
-.PHONY: help up deps build-version prepare bundle bundle-all bundle-4.1.1 bundle-4.2.1 bundle-4.3.0 serve clean reset test coverage test-mutation lint format
+.PHONY: help up deps build-version prepare bundle bundle-all bundle-4.1.1 bundle-4.2.1 bundle-4.3.0 bundle-develop serve clean reset test coverage test-mutation lint format
 
 help:
 	@printf '%s\n' \
@@ -30,6 +30,7 @@ help:
 		'  make bundle-4.1.1        Build only the Omeka 4.1.1 bundle' \
 		'  make bundle-4.2.1        Build only the Omeka 4.2.1 bundle' \
 		'  make bundle-4.3.0        Build only the Omeka 4.3.0 bundle' \
+		'  make bundle-develop      Build only the Omeka develop bundle' \
 		'  make serve               Start the local dev server' \
 		'  make up                  Run bundle-all + serve' \
 		'  make test                Run tests' \
@@ -60,7 +61,7 @@ prepare: deps build-version
 bundle: prepare
 	OMEKA_VERSION=$(OMEKA_VERSION) OMEKA_REF=$(OMEKA_REF) OMEKA_REF_BRANCH=$(OMEKA_REF_BRANCH) npm run bundle
 
-bundle-all: prepare bundle-4.1.1 bundle-4.2.1 bundle-4.3.0
+bundle-all: prepare bundle-4.1.1 bundle-4.2.1 bundle-4.3.0 bundle-develop
 
 # Per-version targets so recursive make can parallelise independent builds
 # (they share only the worker bundle and the vendor cache).
@@ -72,6 +73,9 @@ bundle-4.2.1:
 
 bundle-4.3.0:
 	OMEKA_VERSION=4.3.0 OMEKA_REF=$(OMEKA_REF) OMEKA_REF_BRANCH=$(OMEKA_REF_BRANCH) npm run bundle
+
+bundle-develop:
+	OMEKA_VERSION=develop OMEKA_REF=$(OMEKA_REF) OMEKA_REF_BRANCH=$(OMEKA_REF_BRANCH) npm run bundle
 
 serve:
 	PORT=$(PORT) node ./scripts/dev-server.mjs
