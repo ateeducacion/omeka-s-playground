@@ -22,13 +22,13 @@ import {
 } from "../src/shared/omeka-versions.js";
 
 describe("OMEKA_VERSIONS", () => {
-  it("includes the supported 4.1, 4.2, and 4.3 alpha versions", () => {
+  it("includes the supported 4.1, 4.2, 4.3 and develop versions", () => {
     assert.deepEqual(
       OMEKA_VERSIONS.map((entry) => entry.version),
-      ["4.1.1", "4.2.1", "4.3.0-alpha"],
+      ["4.1.1", "4.2.1", "4.3.0", "develop"],
     );
-    assert.equal(getDefaultOmekaVersion().version, "4.2.1");
-    assert.equal(DEFAULT_OMEKA_VERSION, "4.2.1");
+    assert.equal(getDefaultOmekaVersion().version, "4.3.0");
+    assert.equal(DEFAULT_OMEKA_VERSION, "4.3.0");
   });
 
   it("uses the matching SQLite support branch for each Omeka line", () => {
@@ -38,10 +38,8 @@ describe("OMEKA_VERSIONS", () => {
 
     assert.equal(branches["4.1.1"], "feature/experimental-sqlite-support-4.1");
     assert.equal(branches["4.2.1"], "feature/experimental-sqlite-support-4.2");
-    assert.equal(
-      branches["4.3.0-alpha"],
-      "feature/experimental-sqlite-support",
-    );
+    assert.equal(branches["4.3.0"], "feature/experimental-sqlite-support-4.3");
+    assert.equal(branches.develop, "feature/experimental-sqlite-support");
   });
 
   it("exposes the full PHP matrix and a sensible default", () => {
@@ -54,10 +52,7 @@ describe("getOmekaVersionMetadata", () => {
   it("matches by exact version string", () => {
     assert.equal(getOmekaVersionMetadata("4.1.1")?.version, "4.1.1");
     assert.equal(getOmekaVersionMetadata("4.2.1")?.version, "4.2.1");
-    assert.equal(
-      getOmekaVersionMetadata("4.3.0-alpha")?.version,
-      "4.3.0-alpha",
-    );
+    assert.equal(getOmekaVersionMetadata("4.3.0")?.version, "4.3.0");
   });
 
   it("returns null for unknown versions", () => {
@@ -70,13 +65,13 @@ describe("resolveOmekaVersion", () => {
   it("accepts exact version strings", () => {
     assert.equal(resolveOmekaVersion("4.1.1"), "4.1.1");
     assert.equal(resolveOmekaVersion("4.2.1"), "4.2.1");
-    assert.equal(resolveOmekaVersion("4.3.0-alpha"), "4.3.0-alpha");
+    assert.equal(resolveOmekaVersion("4.3.0"), "4.3.0");
   });
 
   it("resolves a major.minor request to the declared patch version", () => {
     assert.equal(resolveOmekaVersion("4.1"), "4.1.1");
     assert.equal(resolveOmekaVersion("4.2"), "4.2.1");
-    assert.equal(resolveOmekaVersion("4.3"), "4.3.0-alpha");
+    assert.equal(resolveOmekaVersion("4.3"), "4.3.0");
   });
 
   it("returns null for unknown input", () => {
@@ -120,11 +115,15 @@ describe("buildRuntimeId / parseRuntimeId", () => {
       omekaVersion: "4.1.1",
     });
 
-    const id430alpha = buildRuntimeId("8.3", "4.3.0-alpha");
-    assert.equal(id430alpha, "php83-omeka430alpha");
-    assert.deepEqual(parseRuntimeId(id430alpha), {
+    assert.deepEqual(parseRuntimeId(buildRuntimeId("8.4", "develop")), {
+      phpVersion: "8.4",
+      omekaVersion: "develop",
+    });
+    const id430 = buildRuntimeId("8.3", "4.3.0");
+    assert.equal(id430, "php83-omeka430");
+    assert.deepEqual(parseRuntimeId(id430), {
       phpVersion: "8.3",
-      omekaVersion: "4.3.0-alpha",
+      omekaVersion: "4.3.0",
     });
   });
 
@@ -185,9 +184,9 @@ describe("resolveVersions / resolveRuntimeSelection", () => {
 
   it("resolveRuntimeSelection returns a consistent runtime id", () => {
     const selection = resolveRuntimeSelection({ omeka: "4.3", php: "8.3" });
-    assert.equal(selection.omekaVersion, "4.3.0-alpha");
+    assert.equal(selection.omekaVersion, "4.3.0");
     assert.equal(selection.phpVersion, "8.3");
-    assert.equal(selection.runtimeId, "php83-omeka430alpha");
+    assert.equal(selection.runtimeId, "php83-omeka430");
   });
 });
 
@@ -221,12 +220,12 @@ describe("resolveRuntimeConfig", () => {
 
   it("synthesises a runtime entry for unconfigured combinations", () => {
     const resolved = resolveRuntimeConfig(fakeConfig, {
-      runtimeId: "php83-omeka430alpha",
+      runtimeId: "php83-omeka430",
     });
-    assert.equal(resolved.id, "php83-omeka430alpha");
+    assert.equal(resolved.id, "php83-omeka430");
     assert.equal(resolved.phpVersion, "8.3");
-    assert.equal(resolved.omekaVersion, "4.3.0-alpha");
-    assert.equal(resolved.label, "PHP 8.3 + Omeka S 4.3.0-alpha");
+    assert.equal(resolved.omekaVersion, "4.3.0");
+    assert.equal(resolved.label, "PHP 8.3 + Omeka S 4.3.0");
   });
 
   it("returns null when the config has no runtimes", () => {
@@ -243,9 +242,9 @@ describe("parseQueryParams", () => {
   });
 
   it("reads from an existing URL object", () => {
-    const url = new URL("https://example.com/?omekaVersion=4.3.0-alpha");
+    const url = new URL("https://example.com/?omekaVersion=4.3.0");
     const parsed = parseQueryParams(url);
-    assert.equal(parsed.omekaVersion, "4.3.0-alpha");
+    assert.equal(parsed.omekaVersion, "4.3.0");
   });
 
   it("reads the experimental opcache flag (ADR-0031)", () => {
@@ -261,7 +260,7 @@ describe("buildManifestFilename", () => {
   it("produces the declared manifest filename for each version", () => {
     assert.equal(buildManifestFilename("4.1.1"), "4.1.1.json");
     assert.equal(buildManifestFilename("4.2.1"), "4.2.1.json");
-    assert.equal(buildManifestFilename("4.3.0-alpha"), "4.3.0-alpha.json");
+    assert.equal(buildManifestFilename("4.3.0"), "4.3.0.json");
   });
 
   it("falls back to latest.json for unknown versions", () => {
@@ -330,15 +329,29 @@ describe("version table and runtime id boundaries", () => {
           repository: "https://github.com/ateeducacion/omeka-s.git",
           branch: "feature/experimental-sqlite-support-4.2",
         },
+        default: false,
+      },
+      {
+        version: "4.3.0",
+        label: "Omeka S 4.3.0",
+        slug: "4.3.0",
+        manifestFile: "4.3.0.json",
+        bundleDir: "4.3.0",
+        phpVersions: ["8.2", "8.3", "8.4", "8.5"],
+        source: {
+          type: "git",
+          repository: "https://github.com/ateeducacion/omeka-s.git",
+          branch: "feature/experimental-sqlite-support-4.3",
+        },
         default: true,
       },
       {
-        version: "4.3.0-alpha",
-        label: "Omeka S 4.3.0-alpha",
-        slug: "4.3.0-alpha",
-        manifestFile: "4.3.0-alpha.json",
-        bundleDir: "4.3.0-alpha",
-        phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
+        version: "develop",
+        label: "Omeka S develop",
+        slug: "develop",
+        manifestFile: "develop.json",
+        bundleDir: "develop",
+        phpVersions: ["8.2", "8.3", "8.4", "8.5"],
         source: {
           type: "git",
           repository: "https://github.com/ateeducacion/omeka-s.git",
@@ -356,11 +369,11 @@ describe("version table and runtime id boundaries", () => {
     assert.equal(parseRuntimeId("php83-omeka999"), null);
     assert.deepEqual(parseRuntimeId("php83"), {
       phpVersion: "8.3",
-      omekaVersion: "4.2.1",
+      omekaVersion: "4.3.0",
     });
     assert.deepEqual(parseRuntimeId("php83-cgi"), {
       phpVersion: "8.3",
-      omekaVersion: "4.2.1",
+      omekaVersion: "4.3.0",
     });
     assert.deepEqual(parseRuntimeId("php83-omeka41"), {
       phpVersion: "8.3",

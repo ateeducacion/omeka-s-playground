@@ -42,7 +42,7 @@ registerHooks({
 
 const SCOPE = "s1";
 const STATE_KEY = `omeka-playground:${SCOPE}:state`;
-const DEFAULT_RUNTIME = "php83-omeka421";
+const DEFAULT_RUNTIME = "php83-omeka430";
 let bootCount = 0;
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -107,7 +107,7 @@ describe("shell boot", () => {
 
     assert.match(
       env.logText(),
-      /Runtime selection: php=8\.3, omeka=4\.2\.1, runtime=php83-omeka421/u,
+      /Runtime selection: php=8\.3, omeka=4\.3\.0, runtime=php83-omeka430/u,
     );
     assert.match(
       env.logText(),
@@ -140,7 +140,7 @@ describe("shell boot", () => {
       [...omeka.options].map((o) => o.value),
       OMEKA_VERSIONS.map((v) => v.version),
     );
-    assert.equal(omeka.value, "4.2.1");
+    assert.equal(omeka.value, "4.3.0");
     assert.equal(env.$("#info-php-version").value, "8.3");
     assert.equal(env.$("#info-opcache").checked, true);
     assert.equal(env.$("#config-status").textContent, "Running");
@@ -309,7 +309,7 @@ describe("shell runtime selection", () => {
 
   it("boots clean when the blueprint source changed since the last boot", async (t) => {
     const env = await boot(t, {
-      query: "&php=8.2&omeka=4.3.0-alpha&opcache=0",
+      query: "&php=8.2&omeka=4.3.0&opcache=0",
       session: {
         [STATE_KEY]: JSON.stringify({
           runtimeId: "php84-omeka411",
@@ -320,7 +320,7 @@ describe("shell runtime selection", () => {
     });
     const url = env.frameUrl();
     assert.equal(url.searchParams.get("clean"), "1");
-    assert.equal(url.searchParams.get("runtime"), "php82-omeka430alpha");
+    assert.equal(url.searchParams.get("runtime"), "php82-omeka430");
     assert.equal(url.searchParams.get("path"), "/admin");
     assert.equal(url.searchParams.get("opcache"), "0");
     assert.equal(env.$("#info-opcache").checked, false);
@@ -812,7 +812,7 @@ describe("shell runtime configuration", () => {
     assert.ok(env.$("#config-apply").classList.contains("danger"));
 
     // Reselecting the running version clears the dirty state.
-    omeka.value = "4.2.1";
+    omeka.value = "4.3.0";
     change(env, omeka);
     assert.equal(env.$("#config-status").textContent, "Running");
     assert.ok(hidden(env.$("#config-apply")));

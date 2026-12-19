@@ -156,7 +156,7 @@ See [blueprint.json](docs/blueprint-json.md) for every field and the [shared sch
 | [esbuild](https://esbuild.github.io/) | Bundles the PHP worker and @php-wasm dependencies |
 | [fflate](https://github.com/101arrowz/fflate) | ZIP extraction for the Omeka core bundle |
 
-The Omeka source is built from the [`feature/experimental-sqlite-support`](https://github.com/ateeducacion/omeka-s/tree/feature/experimental-sqlite-support) branch of [ateeducacion/omeka-s](https://github.com/ateeducacion/omeka-s).
+Each Omeka version is built from its SQLite branch of [ateeducacion/omeka-s](https://github.com/ateeducacion/omeka-s): `feature/experimental-sqlite-support-4.3`, `-4.2` and `-4.1`, and develop from `feature/experimental-sqlite-support` (see `src/shared/omeka-versions.js`).
 
 ---
 
