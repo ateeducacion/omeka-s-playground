@@ -11,7 +11,7 @@ export default defineConfig({
   },
   use: {
     baseURL,
-    trace: "on-first-retry",
+    trace: "retain-on-failure",
   },
   webServer:
     process.env.PLAYWRIGHT_EXTERNAL_SERVER === "1"
