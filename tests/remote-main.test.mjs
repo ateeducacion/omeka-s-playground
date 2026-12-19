@@ -294,6 +294,7 @@ test("registers the SW, boots the PHP worker and loads the scoped frame", async 
     kind: "ready",
     detail: `Iframe loaded for ${RUNTIME}.`,
     path: "/admin/items?page=2#top",
+    source: "frame",
   });
   assert.deepEqual(tail[1], {
     kind: "navigate",
@@ -329,6 +330,17 @@ test("registers the SW, boots the PHP worker and loads the scoped frame", async 
     { kind: "capture-phpinfo" },
     { kind: "flush-persistence" },
   ]);
+
+  // A real BroadcastChannel echoes the frame's own "ready" to this page. When
+  // it lands after a shell navigation it is stale and must not send the frame
+  // back to the page it was leaving.
+  frameLocation.href = `${ORIGIN}/playground/s1/${RUNTIME}/admin/item/4`;
+  frame.dispatchEvent(new window.Event("load"));
+  const frameReady = sentOn("s1").findLast((m) => m.kind === "ready");
+  post({ kind: "navigate-site", path: "/admin/item" });
+  assert.equal(frame.src, `${ORIGIN}/playground/s1/${RUNTIME}/admin/item`);
+  FakeBroadcastChannel.deliver(shellName, frameReady);
+  assert.equal(frame.src, `${ORIGIN}/playground/s1/${RUNTIME}/admin/item`);
 
   // A "ready" with a new landing path navigates the frame there.
   FakeBroadcastChannel.deliver(shellName, {

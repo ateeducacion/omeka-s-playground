@@ -237,6 +237,7 @@ function bindFrameNavigation(scopeId, runtimeId) {
       kind: "ready",
       detail: `Iframe loaded for ${runtimeId}.`,
       path,
+      source: "frame",
     });
     emitNavigation(
       scopeId,
@@ -342,7 +343,10 @@ async function bootstrapRemote() {
     }
     if (msg?.kind === "ready") {
       setRemoteProgress(msg.detail, 1);
-      if (msg.path && msg.path !== activePath) {
+      // Only the PHP worker's "ready" carries a landing path to follow. The
+      // channel also echoes this page's own frame "ready", which can arrive
+      // after a newer navigation and would send the frame back.
+      if (msg.source !== "frame" && msg.path && msg.path !== activePath) {
         activePath = msg.path;
         readyNavigated = true;
         navigateFrame(scopeId, runtime.id, activePath);
