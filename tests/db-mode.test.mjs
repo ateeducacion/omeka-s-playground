@@ -169,6 +169,7 @@ describe("buildDatabaseIni", () => {
       'host = ""',
       'driverClass = "MysqlShim\\Doctrine\\Dbal2\\Driver"',
       'path = "/persist/mutable/db/omeka.mysql.sqlite"',
+      'driverOptions.pragmas.0 = "journal_mode = WAL"',
       "",
     ].join("\n");
     for (const value of MYSQL_VALUES) {
@@ -190,7 +191,20 @@ describe("buildDatabaseIni", () => {
       "host",
       "driverClass",
       "path",
+      "driverOptions.pragmas.0",
     ]);
+  });
+
+  it("journals the MySQL file the way Omeka journals its SQLite file", () => {
+    // Crash recovery copies the database file alone. That copy is only whole
+    // when a transaction in progress has not touched the file yet, which is
+    // what a write-ahead log guarantees and a rollback journal does not.
+    // Omeka's SQLite branch sets this itself; its MySQL branch never would.
+    assert.match(
+      buildDatabaseIni("mysql"),
+      /^driverOptions\.pragmas\.0 = "journal_mode = WAL"$/mu,
+    );
+    assert.doesNotMatch(buildDatabaseIni("sqlite"), /pragmas|journal_mode/u);
   });
 });
 

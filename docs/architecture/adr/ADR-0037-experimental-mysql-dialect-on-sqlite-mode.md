@@ -125,10 +125,15 @@ is reported in the shell log). The pure logic lives in `src/shared/db-mode.js`.
    host = ""
    driverClass = "MysqlShim\Doctrine\Dbal2\Driver"
    path = "/persist/mutable/db/omeka.mysql.sqlite"
+   driverOptions.pragmas.0 = "journal_mode = WAL"
    ```
 
    Omeka's `ConnectionFactory` takes its MySQL branch for any driver other than
    `pdo_sqlite`, so the installer and all core SQL are the upstream MySQL ones.
+   That branch sets no SQLite pragma, so the file asks for the write-ahead log
+   that the SQLite branch sets itself: crash recovery copies the database file
+   alone, and with a rollback journal a transaction in progress would already
+   have changed that file.
 3. **Separate database file.** MySQL mode uses
    `/persist/mutable/db/omeka.mysql.sqlite`; the default mode keeps
    `/persist/mutable/db/omeka.sqlite`. The two schemas are different and are

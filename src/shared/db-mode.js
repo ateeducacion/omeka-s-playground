@@ -93,6 +93,10 @@ export function buildDatabaseIni(mode) {
     'host = ""',
     `driverClass = "${MYSQL_SHIM_DRIVER_CLASS}"`,
     `path = "${MYSQL_DB_PATH}"`,
+    // Crash recovery copies the database file alone, so a transaction in
+    // progress must not have touched it: a write-ahead log, as Omeka's own
+    // SQLite branch sets. The library's driver runs these before anything else.
+    'driverOptions.pragmas.0 = "journal_mode = WAL"',
     "",
   ].join("\n");
 }

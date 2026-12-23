@@ -67,6 +67,7 @@ const MYSQL_DATABASE_INI = [
   'host = ""',
   'driverClass = "MysqlShim\\Doctrine\\Dbal2\\Driver"',
   `path = "${MYSQL_DB_PATH}"`,
+  'driverOptions.pragmas.0 = "journal_mode = WAL"',
   "",
 ].join("\n");
 

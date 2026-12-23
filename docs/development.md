@@ -211,7 +211,8 @@ licences and known limits:
 
 - The flag is forwarded shell → remote → worker → bootstrap, like `?opcache=`.
   Without it nothing changes: no extra URL parameter, message field or file.
-- MySQL mode writes a `database.ini` with `driverClass` and `path`, uses
+- MySQL mode writes a `database.ini` with `driverClass`, `path` and the
+  `journal_mode = WAL` pragma (crash recovery copies the database file alone), uses
   `/persist/mutable/db/omeka.mysql.sqlite` (the default mode keeps
   `/persist/mutable/db/omeka.sqlite`), and writes
   `/internal/shared/preload/mysql-shim.php` so php-wasm loads the library's
