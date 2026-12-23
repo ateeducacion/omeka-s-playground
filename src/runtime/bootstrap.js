@@ -4,6 +4,19 @@ import {
   normalizeBlueprint,
 } from "../shared/blueprint.js";
 import {
+  buildDatabaseIni,
+  buildMysqlShimPreload,
+  DB_MODE_MYSQL,
+  DEFAULT_DB_MODE,
+  dbPathForMode,
+  foreignDbPathForMode,
+  MYSQL_SHIM_AUTOLOAD_PATH,
+  MYSQL_SHIM_PRELOAD_PATH,
+  PHP_PRELOAD_DIR,
+  resolveDbMode,
+  SQLITE_DB_PATH,
+} from "../shared/db-mode.js";
+import {
   materializeBlueprintAddons,
   materializeBlueprintFiles,
   materializeBlueprintSources,
@@ -16,7 +29,9 @@ import { mountReadonlyCore } from "./vfs.js";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-export const PLAYGROUND_DB_PATH = "/persist/mutable/db/omeka.sqlite";
+// Database of the default mode. The experimental MySQL-dialect mode keeps its
+// own file; resolve the active one with dbPathForMode(). See ADR-0037.
+export const PLAYGROUND_DB_PATH = SQLITE_DB_PATH;
 export const PLAYGROUND_CONFIG_PATH =
   "/persist/mutable/config/playground-state.json";
 export const PLAYGROUND_PREPEND_PATH =
@@ -76,12 +91,6 @@ function buildPhpConstantDefines(phpConstants) {
   }
 
   return defines.join("\n");
-}
-
-function buildDatabaseIni() {
-  return ['driver = "pdo_sqlite"', `path = "${PLAYGROUND_DB_PATH}"`, ""].join(
-    "\n",
-  );
 }
 
 function buildLocalConfig(config) {
@@ -1838,6 +1847,7 @@ export async function prepareOmekaRuntimeFilesystem({
   blueprint,
   config,
   corePrefetch = null,
+  dbMode = DEFAULT_DB_MODE,
   omekaVersion,
   php,
   publish = () => {},
@@ -1873,10 +1883,29 @@ export async function prepareOmekaRuntimeFilesystem({
   });
   await linkMutableFilesDir(php);
 
+  if (resolveDbMode(dbMode) === DB_MODE_MYSQL) {
+    // The library ships inside the core bundle (scripts/fetch-mysql-shim.sh).
+    // A bundle built without it cannot run this mode: say so here instead of
+    // failing on the first query with a missing class. See ADR-0037.
+    const shim = await php.analyzePath(MYSQL_SHIM_AUTOLOAD_PATH);
+    if (!shim.exists) {
+      throw new Error(
+        `This Omeka bundle does not include the MySQL-on-SQLite library (${MYSQL_SHIM_AUTOLOAD_PATH}); ?db=mysql is unavailable. Rebuild the bundle or remove the flag.`,
+      );
+    }
+    // Register its autoloader through php-wasm's preload directory, so the
+    // driver class exists before Omeka creates its connection.
+    await ensureDir(php, PHP_PRELOAD_DIR);
+    await php.writeFile(
+      MYSQL_SHIM_PRELOAD_PATH,
+      encoder.encode(buildMysqlShimPreload()),
+    );
+  }
+
   publish("Writing SQLite and local config overrides.", 0.6);
   await php.writeFile(
     `${OMEKA_ROOT}/config/database.ini`,
-    encoder.encode(buildDatabaseIni()),
+    encoder.encode(buildDatabaseIni(dbMode)),
   );
   await php.writeFile(
     `${OMEKA_ROOT}/config/local.config.php`,
@@ -1902,6 +1931,7 @@ export async function bootstrapOmeka({
   clean = false,
   config,
   corePrefetch = null,
+  dbMode = DEFAULT_DB_MODE,
   omekaVersion,
   php,
   publish,
@@ -1910,6 +1940,14 @@ export async function bootstrapOmeka({
   if (clean) {
     publish("Resetting persisted runtime state.", 0.16);
     await resetPersistedState(php);
+  } else if ((await php.analyzePath(foreignDbPathForMode(dbMode))).exists) {
+    // The restored scope was last booted in the other database mode. Its
+    // uploads, addons and seed marker describe that database, so start clean
+    // instead of installing an empty site next to them. The shell already
+    // forces a clean boot on a mode switch; this covers a scope reopened
+    // without its session state (explicit ?scope=). See ADR-0037.
+    publish("Database mode changed. Resetting persisted runtime state.", 0.16);
+    await resetPersistedState(php);
   }
 
   const { effectiveConfig, manifest, manifestState, normalizedBlueprint } =
@@ -1917,6 +1955,7 @@ export async function bootstrapOmeka({
       blueprint,
       config,
       corePrefetch,
+      dbMode,
       omekaVersion,
       php,
       publish,
@@ -1930,7 +1969,7 @@ export async function bootstrapOmeka({
     JSON.stringify(savedState.manifest) !== JSON.stringify(manifestState)
   ) {
     publish("Bundle version changed. Resetting mutable files.", 0.34);
-    await safeUnlink(php, PLAYGROUND_DB_PATH);
+    await safeUnlink(php, dbPathForMode(dbMode));
     await safeUnlink(php, PLAYGROUND_CONFIG_PATH);
   }
   publish("Preparing blueprint modules and themes.", 0.52);

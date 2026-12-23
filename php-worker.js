@@ -5,6 +5,7 @@ import {
   resolveRuntimeConfig,
   resolveVersions,
 } from "./src/shared/omeka-versions.js";
+import { dbPathForMode, resolveDbMode } from "./src/shared/db-mode.js";
 import {
   createPhpBridgeChannel,
   createShellChannel,
@@ -13,7 +14,6 @@ import {
 } from "./src/shared/protocol.js";
 import {
   bootstrapOmeka,
-  PLAYGROUND_DB_PATH,
   startCoreArchivePrefetch,
 } from "./src/runtime/bootstrap.js";
 import { executeCliCommandInRuntime } from "./src/runtime/cli-runtime.js";
@@ -32,6 +32,8 @@ let scopeId = workerUrl.searchParams.get("scope");
 let runtimeId = workerUrl.searchParams.get("runtime");
 // OPcache flag (on by default, ADR-0035), forwarded by remote.html (ADR-0031).
 let opcacheParam = workerUrl.searchParams.get("opcache") || null;
+// Database mode from ?db= (ADR-0037), forwarded by remote.html the same way.
+let dbMode = resolveDbMode(workerUrl.searchParams.get("db"));
 
 let instanceId = workerUrl.searchParams.get("instance");
 let bridgeChannel = null;
@@ -171,6 +173,7 @@ async function getRuntimeState() {
         blueprint: activeBlueprint,
         commandSpec,
         config,
+        dbMode,
         mainPhp: stateRef.php,
         runtime,
         runtimeId,
@@ -246,6 +249,7 @@ async function getRuntimeState() {
       blueprint: activeBlueprint,
       clean: forceCleanBoot,
       corePrefetch,
+      dbMode,
       omekaVersion,
       php,
       publish,
@@ -376,7 +380,7 @@ function installBridgeListener() {
           if (currentState?.php?._php) {
             const snapshotResult = await snapshot.hydrate(
               currentState.php,
-              PLAYGROUND_DB_PATH,
+              dbPathForMode(dbMode),
             );
             if (snapshotResult?.captured === false) {
               postShell({
@@ -518,6 +522,7 @@ function installMessageListener() {
       runtimeId = params.runtimeId;
       instanceId = params.instanceId;
       opcacheParam = params.opcacheParam || null;
+      dbMode = resolveDbMode(params.dbParam);
     }
     bridgeChannel?.close();
     bridgeChannel = new BroadcastChannel(createPhpBridgeChannel(scopeId));
