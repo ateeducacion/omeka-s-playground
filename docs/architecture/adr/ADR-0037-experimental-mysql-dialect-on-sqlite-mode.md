@@ -7,7 +7,7 @@ deciders: [erseco]
 reviewers: []
 related:
   issues: []
-  prs: []
+  prs: [288]
   adrs: []
 supersedes: []
 superseded_by: []
