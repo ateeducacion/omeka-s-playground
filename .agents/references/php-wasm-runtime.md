@@ -27,6 +27,10 @@ outside installed skill directories; read the section needed for the task.
 - `omeka-fs-journal:<scope>` journals /persist. The DB is
   /persist/mutable/db/omeka.sqlite, uploads /persist/mutable/files, and remote
   addons /persist/addons, linked into core modules/themes.
+- `?db=mysql` (experimental, ADR-0037) uses /persist/mutable/db/omeka.mysql.sqlite
+  and the MySQL-on-SQLite library bundled at /www/omeka/mysql-shim. Its autoloader
+  is registered through php-wasm's preload directory (/internal/shared/preload),
+  written only in that mode. A mode switch is a clean boot.
 - OPcache is enabled during runtime but intentionally not journaled. Do not copy
   Nextcloud or FacturaScripts' OPcache persistence policy into Omeka.
 - Keep /persist/runtime/content-seeded.json so ordinary reloads do not recreate

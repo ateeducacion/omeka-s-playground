@@ -73,6 +73,14 @@ The settings panel (⚙️ icon) lets you switch between PHP 8.1, 8.2, 8.3 (defa
 
 OPcache's file cache is on by default (`"opcache": true` in `playground.config.json`, [ADR-0035](docs/architecture/adr/ADR-0035-opcache-on-by-default.md)). On PHP 8.1–8.4 php-src only starts it for whitelisted SAPI names and php-wasm reports `wasm`, so the runtime reports a whitelisted name (`uwsgi`) instead. Add `?opcache=0` to the playground URL to turn it off, or `?opcache=1` to force it on when a deployment sets `"opcache": false`. The "OPcache file cache" checkbox in the info panel's Configuration section does the same and only restarts the PHP runtime (same scope, data kept) instead of resetting the site; it first waits for the `/persist` journal flush so no recent write is lost. Nothing is persisted. phpinfo keeps showing the SAPI's pretty name; the "Opcode Caching: Up and Running" row is what tells you the cache is live. PHP 8.5 runs the cache regardless; rewritten PHP files are revalidated by mtime on every version. See [ADR-0030](docs/architecture/adr/ADR-0030-opcache-file-cache-timestamp-validation.md) and [ADR-0031](docs/architecture/adr/ADR-0031-experimental-opcache-via-sapi-name.md).
 
+### Experimental MySQL dialect (`?db=mysql`)
+
+By default Omeka S runs on the fork's native SQLite platform. Add `?db=mysql` to the playground URL to run it on its upstream MySQL code path instead: Omeka keeps its MySQL driver and SQL, and a small PHP library answers on a SQLite file ([ADR-0037](docs/architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md)). There is still no database server. Useful for trying modules that only ship MySQL SQL.
+
+- The two modes keep separate databases. Switching modes starts a clean, freshly installed site, like loading a different blueprint; data is not carried over.
+- It is not MySQL: one connection (locks are always granted), case-insensitive comparison for ASCII only and never accent-insensitive, `VARCHAR` lengths not enforced, full-text search by word and prefix without relevance ranking or stop words, SQLite number semantics.
+- `?db=sqlite`, no flag, or an unknown value use the default mode.
+
 ### Make targets
 
 | Command | Description |

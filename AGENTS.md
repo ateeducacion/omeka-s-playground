@@ -43,6 +43,11 @@ Generated output lives in `assets/omeka/`, `assets/manifests/`, and `dist/`.
 - Core lives at `/www/omeka`; mutable uploads are `/persist/mutable/files`, the DB
   is `/persist/mutable/db/omeka.sqlite`, and remote addons are `/persist/addons`,
   linked into core `modules/` or `themes/`. Preserve that split.
+- `?db=mysql` (experimental, ADR-0037) runs Omeka on its MySQL code path over a
+  SQLite file through the bundled `/www/omeka/mysql-shim` library. Its DB is
+  `/persist/mutable/db/omeka.mysql.sqlite`; a mode switch is a clean boot, and a
+  scope never holds both files. Without the flag nothing may change: keep the
+  flag out of default URLs and messages, and the library unloaded.
 - `omeka-fs-journal:<scope>` persists `/persist`. OPcache is enabled for runtime
   use but intentionally not journaled. See `src/runtime/fs-persistence.js`.
   The `?opcache=` flag (ADR-0031, on by default since ADR-0035; `?opcache=0`

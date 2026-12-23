@@ -198,6 +198,65 @@ checked first, before the command reaches `exec()`.
 - `src/runtime/bootstrap.js` — `Omeka\Cli` override delegates PHP commands to `exec()`
 - `tests/spawn-handler.test.mjs` — unit tests for allowlist and spawn logic
 
+## Experimental MySQL dialect on SQLite (`?db=mysql`)
+
+`?db=mysql` runs Omeka S on its MySQL code path against a SQLite file, through
+the `mysql-shim` library of
+[moodle-playground](https://github.com/ateeducacion/moodle-playground)
+(`php/mysql-shim`) and its Doctrine DBAL 2.13 driver. Decision, alternatives,
+licences and known limits:
+[ADR-0037](architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md).
+
+### Runtime
+
+- The flag is forwarded shell → remote → worker → bootstrap, like `?opcache=`.
+  Without it nothing changes: no extra URL parameter, message field or file.
+- MySQL mode writes a `database.ini` with `driverClass` and `path`, uses
+  `/persist/mutable/db/omeka.mysql.sqlite` (the default mode keeps
+  `/persist/mutable/db/omeka.sqlite`), and writes
+  `/internal/shared/preload/mysql-shim.php` so php-wasm loads the library's
+  autoloader before every web and CLI script.
+- The mode is part of the blueprint source identity, so a switch is a clean
+  boot. The runtime also resets a scope whose journal holds the other mode's
+  database. Expect a fresh install after every switch.
+
+### Build
+
+Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
+`application/src/Stdlib/Environment.php`:
+
+- `scripts/fetch-mysql-shim.sh` downloads the moodle-playground commit pinned in
+  `MYSQL_SHIM_PINNED_REF` (a full SHA, the only place it is set), extracts
+  `php/mysql-shim` and runs its `bin/build-dist.sh`. Downloads are cached under
+  `.cache/mysql-shim/`. The build step needs `php` on `PATH` (or `PHP=<binary>`).
+- The pin currently names a commit of moodle-playground's
+  `feature/mysql-on-sqlite-mode` branch (ateeducacion/moodle-playground#473).
+  Once that pull request is merged, move the pin to the merge commit on
+  moodle-playground `main` (a squash merge leaves the branch commit
+  unreachable), rebuild the bundles and rerun `tests/e2e/mysql-mode.spec.mjs`.
+- To build from a local checkout of the library, without downloading:
+
+  ```bash
+  MYSQL_SHIM_DIR=/path/to/moodle-playground/php/mysql-shim make bundle
+  ```
+
+- `MYSQL_SHIM_REF=<full commit SHA>` tries another commit without editing the
+  script.
+- `scripts/patch-omeka-source.mjs` applies the exact-match patches in
+  `scripts/lib/omeka-source-patches.mjs` and fails the build when the upstream
+  text is not found exactly once. If a fork branch changes that line, update
+  the patch; do not loosen the match.
+
+### Tests
+
+```bash
+node --test tests/db-mode.test.mjs tests/php-worker-db-mode.test.mjs \
+  tests/omeka-source-patches.test.mjs tests/fetch-mysql-shim.test.mjs
+npx playwright test tests/e2e/mysql-mode.spec.mjs
+```
+
+The browser spec needs a bundle that contains the library.
+
 ## Exclusive scope ownership
 
 Each scope has one active remote host, enforced by a native Web Lock before any
