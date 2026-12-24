@@ -14,6 +14,8 @@
 #                     type "git" — backward compat with the old single
 #                     version build).
 #   OMEKA_REF_BRANCH  Override the git branch (same as above).
+#   MYSQL_SHIM_DIR    Local php/mysql-shim checkout to bundle instead of the
+#                     pinned commit (see scripts/fetch-mysql-shim.sh).
 
 set -eu
 
@@ -113,6 +115,13 @@ perl -0pi -e "s/\\n\\\$this->headLink\\(\\)->prependStylesheet\\('\\/\\/fonts\\.
   "$OMEKA_STAGE/application/view/layout/layout-admin.phtml" \
   "$OMEKA_STAGE/application/view/layout/layout.phtml" \
   "$OMEKA_STAGE/application/view/common/user-bar.phtml"
+
+# Experimental MySQL-dialect mode (?db=mysql, ADR-0037): every bundle carries
+# the mysql-shim library at /www/omeka/mysql-shim, and the environment check
+# accepts its Doctrine driver without ext-pdo_mysql. Both steps fail the build
+# on any mismatch; the default SQLite mode never loads either.
+"$SCRIPT_DIR/fetch-mysql-shim.sh" "$OMEKA_STAGE/mysql-shim"
+node "$SCRIPT_DIR/patch-omeka-source.mjs" "$OMEKA_STAGE"
 
 if [ ! -d "$OMEKA_STAGE/vendor" ]; then
   if command -v composer >/dev/null 2>&1; then

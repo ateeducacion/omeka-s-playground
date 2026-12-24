@@ -349,6 +349,8 @@ export function parseQueryParams(urlOrSearchParams) {
     omekaVersion: params.get("omekaVersion") || null,
     // OPcache flag (ADR-0031, ADR-0035); "1"/"0", forwarded to the worker.
     opcache: params.get("opcache") || null,
+    // Database mode (ADR-0037): "mysql" or unset, forwarded to the worker.
+    db: params.get("db") || null,
   };
 }
 

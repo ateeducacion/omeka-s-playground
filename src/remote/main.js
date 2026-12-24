@@ -1,6 +1,7 @@
 import { BUILD_VERSION } from "../generated/build-version.js";
 import { loadActiveBlueprint } from "../shared/blueprint.js";
 import { loadPlaygroundConfig } from "../shared/config.js";
+import { dbUrlParam } from "../shared/db-mode.js";
 import { resolveRuntimeConfig } from "../shared/omeka-versions.js";
 import { buildScopedSitePath } from "../shared/paths.js";
 import { createShellChannel } from "../shared/protocol.js";
@@ -283,6 +284,8 @@ async function bootstrapRemote() {
   const requestedPath = url.searchParams.get("path") || "/";
   forceCleanBoot = url.searchParams.get("clean") === "1";
   const opcache = url.searchParams.get("opcache") || null;
+  // Database mode (ADR-0037): only "mysql" travels; the default adds nothing.
+  const db = dbUrlParam(url.searchParams.get("db"));
   activePath = requestedPath;
   const config = await loadPlaygroundConfig();
   const blueprint = loadActiveBlueprint(scopeId);
@@ -323,6 +326,9 @@ async function bootstrapRemote() {
     workerUrl.searchParams.set("runtime", runtime.id);
     if (opcache) {
       workerUrl.searchParams.set("opcache", opcache);
+    }
+    if (db) {
+      workerUrl.searchParams.set("db", db);
     }
     phpWorker = new Worker(workerUrl, { type: "module" });
   }
@@ -367,6 +373,7 @@ async function bootstrapRemote() {
       runtimeId: runtime.id,
       instanceId,
       opcacheParam: opcache,
+      ...(db ? { dbParam: db } : {}),
     },
     blueprint,
     clean: forceCleanBoot,

@@ -4,6 +4,7 @@ import {
   resolveCatalogRelease,
 } from "../shared/omeka-catalog.js";
 import {
+  patchEasyAdminDatabaseBackup,
   patchEasyAdminGitLabArchiveFallback,
   patchEasyAdminSqliteSessionSupport,
 } from "./easyadmin-patches.js";
@@ -486,6 +487,15 @@ async function patchEasyAdminAddon(FS, persistedPath, proxyBaseUrl) {
       FS.readFile(dbSessionPath, { encoding: "utf8" }),
     );
     FS.writeFile(dbSessionPath, raw, { encoding: "utf8" });
+  }
+
+  const databaseBackupPath =
+    `${persistedPath}/src/Job/DatabaseBackup.php`.replace(/\/{2,}/gu, "/");
+  if (pathExists(FS, databaseBackupPath)) {
+    const raw = patchEasyAdminDatabaseBackup(
+      FS.readFile(databaseBackupPath, { encoding: "utf8" }),
+    );
+    FS.writeFile(databaseBackupPath, raw, { encoding: "utf8" });
   }
 
   const modulePhpPath = `${persistedPath}/Module.php`.replace(/\/{2,}/gu, "/");

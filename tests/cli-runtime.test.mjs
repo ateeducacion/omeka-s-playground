@@ -116,6 +116,7 @@ describe("executeCliCommandInRuntime", () => {
       },
       config: { phpCorsProxyUrl: "https://proxy.test/" },
       mainPhp: wrap(main),
+      dbMode: "mysql",
       runtime: { phpVersionLabel: "8.4" },
       runtimeId: "php84-omeka",
       spawnOptions: { env: { FOO: "1" }, cwd: "/tmp" },
@@ -129,6 +130,8 @@ describe("executeCliCommandInRuntime", () => {
       phpCorsProxyUrl: "https://proxy.test/",
     });
     assert.equal(prepareArgs.runtimeId, "php84-omeka");
+    // The CLI process is prepared in the request runtime's database mode.
+    assert.equal(prepareArgs.dbMode, "mysql");
     assert.deepEqual(prepareArgs.blueprint, { title: "bp" });
     assert.deepEqual(cliArgs.argv, [
       "php",

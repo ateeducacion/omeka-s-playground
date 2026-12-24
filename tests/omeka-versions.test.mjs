@@ -254,6 +254,13 @@ describe("parseQueryParams", () => {
     );
     assert.equal(parseQueryParams("https://example.com/").opcache, null);
   });
+
+  it("reads the database mode flag as written (ADR-0037)", () => {
+    assert.equal(parseQueryParams("https://example.com/?db=mysql").db, "mysql");
+    assert.equal(parseQueryParams("https://example.com/?db=Nope").db, "Nope");
+    assert.equal(parseQueryParams("https://example.com/?db=").db, null);
+    assert.equal(parseQueryParams("https://example.com/").db, null);
+  });
 });
 
 describe("buildManifestFilename", () => {

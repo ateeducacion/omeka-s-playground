@@ -93,4 +93,20 @@ describe("resolveRemoteUrl", () => {
     );
     assert.equal(off.searchParams.has("opcache"), false);
   });
+
+  it("forwards the database mode only when set (ADR-0037)", () => {
+    const plain = withWindow(() =>
+      resolveRemoteUrl("s1", "r", "/", { opcache: "1" }),
+    );
+    assert.equal(plain.searchParams.has("db"), false);
+    const off = withWindow(() =>
+      resolveRemoteUrl("s1", "r", "/", { db: null }),
+    );
+    assert.equal(off.searchParams.has("db"), false);
+    const on = withWindow(() =>
+      resolveRemoteUrl("s1", "r", "/", { opcache: "0", db: "mysql" }),
+    );
+    assert.equal(on.searchParams.get("db"), "mysql");
+    assert.equal(on.searchParams.get("opcache"), "0");
+  });
 });

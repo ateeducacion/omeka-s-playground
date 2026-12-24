@@ -367,6 +367,8 @@ describe("php-worker", () => {
     assert.equal(cli.options.mainPhp, php);
     assert.deepEqual(cli.options.spawnOptions, { cwd: "/x" });
     assert.equal(cli.options.runtimeId, "php83-omeka421");
+    // No ?db= on the worker URL or in the runtime params: the default mode.
+    assert.equal(cli.options.dbMode, "sqlite");
     behavior.request = async () => new Response("page");
   });
 

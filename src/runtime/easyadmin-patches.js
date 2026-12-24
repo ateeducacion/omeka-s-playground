@@ -5,6 +5,16 @@ export function patchEasyAdminGitLabArchiveFallback(rawPhp) {
   );
 }
 
+// The database backup asks the wrapped connection for unbuffered rows with a
+// constant that only exists with ext-pdo_mysql, which PHP WASM lacks. The
+// MySQL mode (ADR-0037) accepts the attribute by its number.
+export function patchEasyAdminDatabaseBackup(rawPhp) {
+  return String(rawPhp).replaceAll(
+    "\\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY",
+    "1000",
+  );
+}
+
 export function patchEasyAdminSqliteSessionSupport(rawPhp) {
   return String(rawPhp)
     .replaceAll(
