@@ -503,6 +503,8 @@ describe("materializeBlueprintAddons", () => {
             "EasyAdmin/src/Service/Form/AddonsFormFactory.php": formFactory,
             "EasyAdmin/src/Job/CronTasks.php": sessionSql,
             "EasyAdmin/src/Job/DbSession.php": sessionSql,
+            "EasyAdmin/src/Job/DatabaseBackup.php":
+              "$pdo->setAttribute(\\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);\n$pdo->setAttribute(\\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, true);",
             "EasyAdmin/Module.php": sessionSql,
           }),
         ),
@@ -574,6 +576,11 @@ describe("materializeBlueprintAddons", () => {
         "DELETE FROM `session` WHERE `modified` < :time;",
       );
     }
+    // The constant only exists with ext-pdo_mysql.
+    assert.equal(
+      read(FS, `${root}/src/Job/DatabaseBackup.php`),
+      "$pdo->setAttribute(1000, false);\n$pdo->setAttribute(1000, true);",
+    );
     assert.ok(
       messages.includes(
         "Applying EasyAdmin-specific catalog compatibility patch.",

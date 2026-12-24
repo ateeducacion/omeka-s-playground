@@ -104,6 +104,18 @@ and PHP 8.3 unless stated.
   4.1.1, 4.2.1, 4.3.0 and develop, and on PHP 8.1 (with 4.1.1), 8.2, 8.3, 8.4
   and 8.5.
 - `tests/e2e/mysql-mode.spec.mjs` passes in Chromium, Firefox and WebKit.
+- The 100 most downloaded modules of the omeka.org catalogue that are hosted on
+  GitHub and support Omeka S 4, one at a time on native PHP 8.4: install, crawl
+  of admin, public and API pages, forms, API calls and uninstall. Every
+  statement was replayed on MariaDB 11.8 and the final tables compared, except
+  sessions, jobs and logs; all were the same. 99 install; Ldap needs the PHP `ldap` extension. Mapping,
+  DataTypeGeometry and Cartography install, but fail when they use spatial
+  functions.
+- EasyAdmin in the browser (Chromium): its database checks and fixes run, and the
+  SQL of its database backup, made with the same library on native PHP, loads in
+  MariaDB. Eleven more modules install and open there: Common, BulkEdit,
+  AdvancedSearch, Log, Reference, CustomVocab, AdvancedResourceTemplate,
+  NumericDataTypes, FacetedBrowse, CSVImport and ValueSuggest.
 
 ## Decision
 
@@ -160,7 +172,10 @@ is reported in the shell log). The pure logic lives in `src/shared/db-mode.js`.
    full SHA pinned in one place (`MYSQL_SHIM_PINNED_REF` in that script);
    `MYSQL_SHIM_DIR=<checkout>` builds from a local copy without downloading.
    A bundle without the library refuses `?db=mysql` with an explicit error.
-7. **Environment check.** Omeka's `Environment` requires `pdo_mysql` for every
+7. **EasyAdmin's database backup.** It names a constant of `ext-pdo_mysql`, which
+   PHP WASM lacks. `src/runtime/easyadmin-patches.js` writes its number instead
+   when the module is installed, next to the patches it already needs.
+8. **Environment check.** Omeka's `Environment` requires `pdo_mysql` for every
    non-SQLite connection. `scripts/patch-omeka-source.mjs` replaces that one
    line at build time so that `pdo_sqlite` is required instead when the driver
    is `MysqlShim\Doctrine\Dbal2\Driver`; real MySQL connections and the server
@@ -183,6 +198,8 @@ not worked around:
 - Text comparison is case-insensitive for ASCII only and never
   accent-insensitive.
 - `VARCHAR` lengths are not enforced.
+- There are no spatial functions (`ST_*`), views, triggers or routines.
+- Affected rows count the rows that matched, not the ones that changed.
 - Full-text search (`MATCH … AGAINST`) matches whole words and word prefixes,
   without relevance weighting, stop words or a minimum word length.
 - Numbers follow SQLite (64-bit signed integers, no unsigned types), and
@@ -247,7 +264,7 @@ panel, or if it stays unused and the bundle cost is not justified.
   the merge commit on moodle-playground `main` once that pull request is
   merged: a squash merge leaves the pinned branch commit unreachable, and its
   archive is not guaranteed to stay downloadable.
-- Try popular modules that ship MySQL-only SQL and record the results.
+- Spatial functions, if the mapping modules are to be tried in this mode.
 
 ## References
 

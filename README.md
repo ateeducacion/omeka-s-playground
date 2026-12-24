@@ -78,7 +78,7 @@ OPcache's file cache is on by default (`"opcache": true` in `playground.config.j
 By default Omeka S runs on the fork's native SQLite platform. Add `?db=mysql` to the playground URL to run it on its upstream MySQL code path instead: Omeka keeps its MySQL driver and SQL, and a small PHP library answers on a SQLite file ([ADR-0037](docs/architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md)). There is still no database server. Useful for trying modules that only ship MySQL SQL.
 
 - The two modes keep separate databases. Switching modes starts a clean, freshly installed site, like loading a different blueprint; data is not carried over.
-- It is not MySQL: one connection (locks are always granted), case-insensitive comparison for ASCII only and never accent-insensitive, `VARCHAR` lengths not enforced, full-text search by word and prefix without relevance ranking or stop words, SQLite number semantics.
+- It is not MySQL: one connection (locks are always granted), case-insensitive comparison for ASCII only and never accent-insensitive, `VARCHAR` lengths not enforced, full-text search by word and prefix without relevance ranking or stop words, SQLite number semantics, and no spatial functions (the Mapping module needs them).
 - `?db=sqlite`, no flag, or an unknown value use the default mode.
 
 ### Make targets
