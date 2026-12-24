@@ -73,6 +73,8 @@ const behavior = {
   dbBytes: "SQLite format 3",
 };
 const runtimes = [];
+// The `clean` flag of every bootstrap, in order.
+const cleanBoots = [];
 
 function createRuntime(runtime, options) {
   const raw = createFakeRawPhp();
@@ -172,7 +174,10 @@ before(async () => {
   };
   globalThis.__workerStub = {
     createPhpRuntime: createRuntime,
-    bootstrapOmeka: (options) => behavior.bootstrap(options),
+    bootstrapOmeka: (options) => {
+      cleanBoots.push(options.clean);
+      return behavior.bootstrap(options);
+    },
     startCoreArchivePrefetch({ onProgress }) {
       onProgress({ ratio: 0.5 });
       onProgress({});
@@ -255,11 +260,10 @@ describe("php-worker", () => {
     assert.equal(error.path, "/playground/scope/rt/admin");
     assert.equal(error.channel, "omeka-playground-shell:s2:i2");
     behavior.prefetchFails = false;
-    behavior.bootstrap = async ({ publish, clean, blueprint }) => {
+    behavior.bootstrap = async ({ publish, blueprint }) => {
       publish("installing", 0.5);
       publish("still installing", 0.3);
       publish("no progress");
-      assert.equal(clean, true);
       assert.equal(blueprint, null); // the last configure carried none
       return { readyPath: "/admin/dashboard" };
     };
@@ -444,6 +448,11 @@ describe("php-worker", () => {
     assert.notEqual(fresh, crashed);
     // The crashed runtime's DB was restored onto the fresh one before boot.
     assert.equal(fresh.raw.readFileAsText(DB_PATH), "SNAPSHOT-DB");
+    // The worker was configured for a clean boot. That boot is done, so the
+    // recovery boot must not clear the journal or reset the restored state.
+    assert.equal(crashed.options.forceCleanBoot, true);
+    assert.equal(fresh.options.forceCleanBoot, false);
+    assert.equal(cleanBoots.at(-1), false);
     assert.ok(
       shell.some(
         (m) => m.detail === "[snapshot] restored state onto fresh runtime",
