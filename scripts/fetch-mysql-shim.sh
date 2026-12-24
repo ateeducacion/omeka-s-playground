@@ -30,7 +30,7 @@ set -eu
 # branch (ateeducacion/moodle-playground#473). Move it to the merge commit on
 # main once that pull request is merged: a squash merge leaves this commit on
 # no branch, and such a commit is not guaranteed to stay downloadable.
-MYSQL_SHIM_PINNED_REF="5082eb38a897b128d918719ee165ecfd64ac783e"
+MYSQL_SHIM_PINNED_REF="b2251494162315fa7f918a8c5179d8b4abf4563f"
 MYSQL_SHIM_REPOSITORY="ateeducacion/moodle-playground"
 MYSQL_SHIM_SUBDIR="php/mysql-shim"
 

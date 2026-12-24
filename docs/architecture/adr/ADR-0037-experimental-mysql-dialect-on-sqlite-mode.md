@@ -185,7 +185,11 @@ not worked around:
 - `VARCHAR` lengths are not enforced.
 - Full-text search (`MATCH … AGAINST`) matches whole words and word prefixes,
   without relevance weighting, stop words or a minimum word length.
-- Numbers follow SQLite (64-bit signed integers, no unsigned types).
+- Numbers follow SQLite (64-bit signed integers, no unsigned types), and
+  decimals are shown without their final zeros.
+- A string is compared as a number only when all of it is one, and two columns
+  of different types follow SQLite's rules.
+- `WITH ROLLUP` and the less common functions fail with an error.
 - `SELECT VERSION()` answers with the library's own version string
   (`8.0.38-mysql-on-sqlite-3.2.1` in the build measured above).
 
