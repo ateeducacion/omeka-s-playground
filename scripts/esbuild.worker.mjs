@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve as resolvePath } from "node:path";
+import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -56,10 +57,16 @@ const stripUnusedPhpVersions = {
   },
 };
 
+const phpWasmWebPackageFile = require.resolve("@php-wasm/web/package.json");
 const phpWasmWebPackage = JSON.parse(
-  readFileSync(require.resolve("@php-wasm/web/package.json"), "utf8"),
+  readFileSync(phpWasmWebPackageFile, "utf8"),
 );
-const ICU_DATA_URL = `https://unpkg.com/@php-wasm/web@${phpWasmWebPackage.version}/shared/icu.dat`;
+const ICU_DATA_URLS = ["https://unpkg.com", "https://cdn.jsdelivr.net/npm"].map(
+  (cdn) => `${cdn}/@php-wasm/web@${phpWasmWebPackage.version}/shared/icu.dat`,
+);
+const ICU_DATA_INTEGRITY = `sha256-${createHash("sha256")
+  .update(readFileSync(join(dirname(phpWasmWebPackageFile), "shared/icu.dat")))
+  .digest("base64")}`;
 const icuDatShim = {
   name: "php-wasm-intl-icu-shim",
   setup(api) {
@@ -72,7 +79,10 @@ const icuDatShim = {
     );
     api.onLoad({ filter: /.*/, namespace: "external-icu-data-url" }, () => ({
       loader: "js",
-      contents: `export default ${JSON.stringify(ICU_DATA_URL)};`,
+      resolveDir: repoDir,
+      contents:
+        `import { loadIcuData } from "./src/runtime/icu-data.js";\n` +
+        `export default await loadIcuData(${JSON.stringify(ICU_DATA_URLS)}, ${JSON.stringify({ integrity: ICU_DATA_INTEGRITY })});`,
     }));
   },
 };
