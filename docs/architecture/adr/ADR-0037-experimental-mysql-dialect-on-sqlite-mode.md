@@ -237,9 +237,9 @@ not worked around:
 
 - A fork branch changes the patched `Environment` line: the bundle build fails
   with the patch name until the patch is updated. Intended.
-- The pinned commit stops being downloadable (see follow-up work) and bundle
-  builds fail at the download step. `.cache/mysql-shim/` only hides that on
-  machines that already have the tarball.
+- The pinned commit stops being downloadable and bundle builds fail at the
+  download step. `.cache/mysql-shim/` only hides that on machines that already
+  have the tarball.
 - The pinned commit falls behind library fixes: bump `MYSQL_SHIM_PINNED_REF`
   deliberately and rerun the browser spec.
 - A module relies on MySQL behaviour in the known limits (locks, collations,
@@ -259,11 +259,6 @@ panel, or if it stays unused and the bundle cost is not justified.
 
 ## Follow-up work
 
-- The pin names a commit of moodle-playground's `feature/mysql-on-sqlite-mode`
-  branch (ateeducacion/moodle-playground#473). Move `MYSQL_SHIM_PINNED_REF` to
-  the merge commit on moodle-playground `main` once that pull request is
-  merged: a squash merge leaves the pinned branch commit unreachable, and its
-  archive is not guaranteed to stay downloadable.
 - Spatial functions, if the mapping modules are to be tried in this mode.
 
 ## References

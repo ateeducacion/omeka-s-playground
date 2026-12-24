@@ -230,11 +230,10 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
   `MYSQL_SHIM_PINNED_REF` (a full SHA, the only place it is set), extracts
   `php/mysql-shim` and runs its `bin/build-dist.sh`. Downloads are cached under
   `.cache/mysql-shim/`. The build step needs `php` on `PATH` (or `PHP=<binary>`).
-- The pin currently names a commit of moodle-playground's
-  `feature/mysql-on-sqlite-mode` branch (ateeducacion/moodle-playground#473).
-  Once that pull request is merged, move the pin to the merge commit on
-  moodle-playground `main` (a squash merge leaves the branch commit
-  unreachable), rebuild the bundles and rerun `tests/e2e/mysql-mode.spec.mjs`.
+- The pin names a commit of moodle-playground's `main`. To take a newer library,
+  move it to another commit of `main` (one of a branch may stop being
+  downloadable after a squash merge), rebuild the bundles and rerun
+  `tests/e2e/mysql-mode.spec.mjs`.
 - To build from a local checkout of the library, without downloading:
 
   ```bash

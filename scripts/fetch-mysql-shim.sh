@@ -26,11 +26,9 @@ set -eu
 # The pinned commit of ateeducacion/moodle-playground. This is the only place
 # the pin lives: set it to the commit whose php/mysql-shim the bundles ship.
 #
-# It currently names a commit of that repository's feature/mysql-on-sqlite-mode
-# branch (ateeducacion/moodle-playground#473). Move it to the merge commit on
-# main once that pull request is merged: a squash merge leaves this commit on
-# no branch, and such a commit is not guaranteed to stay downloadable.
-MYSQL_SHIM_PINNED_REF="b2c5c10b04fda24b20193c660f81feb67cd32437"
+# Always name a commit of that repository's main branch: one that is on no
+# branch, as after a squash merge, is not guaranteed to stay downloadable.
+MYSQL_SHIM_PINNED_REF="345239662f034d35f534b6dca9d5d48442ca884b"
 MYSQL_SHIM_REPOSITORY="ateeducacion/moodle-playground"
 MYSQL_SHIM_SUBDIR="php/mysql-shim"
 
