@@ -13,10 +13,10 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@php-wasm/fs-journal": "^3.1.67",
-    "@php-wasm/stream-compression": "^3.1.67",
-    "@php-wasm/universal": "^3.1.67",
-    "@php-wasm/web": "^3.1.67",
+    "@php-wasm/fs-journal": "^3.1.71",
+    "@php-wasm/stream-compression": "^3.1.71",
+    "@php-wasm/universal": "^3.1.71",
+    "@php-wasm/web": "^3.1.71",
     "fflate": "^0.8.4",
     "zstddec": "^0.3.4"
   },
