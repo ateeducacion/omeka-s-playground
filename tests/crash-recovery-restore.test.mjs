@@ -94,6 +94,54 @@ describe("snapshot hydrate/restore round trip", () => {
     });
   });
 
+  it("restores the rollback journal of an unfinished transaction next to the DB", async () => {
+    const { snapshot, details } = manager();
+    await snapshot.hydrate(
+      {
+        // The journal covers /persist, and its filter leaves SQLite temp files out.
+        flushPersistence: async () => ({ enabled: true, ok: true }),
+        _php: rawPhpWith({ [DB_PATH]: "torn", [`${DB_PATH}-journal`]: "undo" }),
+      },
+      DB_PATH,
+    );
+    const fresh = rawPhpWith({ [DB_PATH]: "db-rebooted" });
+    await snapshot.restore({ _php: fresh });
+    assert.equal(fresh.readFileAsText(DB_PATH), "torn");
+    assert.equal(fresh.readFileAsText(`${DB_PATH}-journal`), "undo");
+    assert.ok(
+      details().includes(
+        "[snapshot] restored the DB rollback journal (4 bytes)",
+      ),
+    );
+  });
+
+  it("leaves no journal next to the DB when there is none to undo", async () => {
+    const journal = `${DB_PATH}-journal`;
+    const unreadable = rawPhpWith({ [DB_PATH]: "db", [journal]: "undo" });
+    const read = unreadable.readFileAsBuffer;
+    unreadable.readFileAsBuffer = (path) => {
+      if (path === journal) throw new Error("EACCES");
+      return read(path);
+    };
+    for (const raw of [
+      rawPhpWith({ [DB_PATH]: "db" }),
+      rawPhpWith({ [DB_PATH]: "db", [journal]: "" }),
+      unreadable,
+    ]) {
+      const { snapshot } = manager();
+      const flushPersistence = async () => ({ enabled: true, ok: true });
+      const result = await snapshot.hydrate(
+        { flushPersistence, _php: raw },
+        DB_PATH,
+      );
+      assert.equal(result.captured, true);
+      const fresh = rawPhpWith({ [DB_PATH]: "db-rebooted" });
+      await snapshot.restore({ _php: fresh });
+      assert.equal(fresh.readFileAsText(DB_PATH), "db");
+      assert.equal(fresh.fileExists(journal), false);
+    }
+  });
+
   it("reports failed writes during restore", async () => {
     const raw = rawPhpWith({
       [DB_PATH]: "db",
