@@ -473,9 +473,10 @@ describe("esbuild.worker.mjs", () => {
       worker,
       /PHP runtime not bundled in this build: @php-wasm\/web-7-4/,
     );
+    // The ICU data comes from unpkg, then jsDelivr, and is checked.
     assert.match(
       worker,
-      /https:\/\/unpkg\.com\/@php-wasm\/web@[^/]+\/shared\/icu\.dat/,
+      /await loadIcuData\(\["https:\/\/unpkg\.com\/@php-wasm\/web@[^/]+\/shared\/icu\.dat", "https:\/\/cdn\.jsdelivr\.net\/npm\/@php-wasm\/web@[^/]+\/shared\/icu\.dat"\], \{ "?integrity"?: "sha256-/,
     );
 
     const sw = readFileSync(join(repoDir, "sw.bundle.js"), "utf8");
