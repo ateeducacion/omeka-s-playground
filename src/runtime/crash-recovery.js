@@ -8,7 +8,8 @@
  *   - Pending upload journal changes are checkpointed before DB snapshot.
  */
 
-import { OMEKA_FILES_PATH, PLAYGROUND_DB_PATH } from "./bootstrap.js";
+import { PLAYGROUND_DB_PATH } from "../shared/database.js";
+import { OMEKA_FILES_PATH } from "./bootstrap.js";
 
 const FILEDIR_PATH = OMEKA_FILES_PATH;
 export const DEFAULT_MAX_CRASH_FILEDIR_BYTES = 16 * 1024 * 1024;

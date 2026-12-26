@@ -10,7 +10,6 @@ import {
 } from "../shared/blueprint.js";
 import { parseJsonc } from "../shared/blueprint-imports.js";
 import { loadPlaygroundConfig } from "../shared/config.js";
-import { dbUrlParam, isKnownDbMode } from "../shared/db-mode.js";
 import {
   captureException,
   captureMessage,
@@ -118,9 +117,6 @@ let currentOmekaVersion = DEFAULT_OMEKA_VERSION;
 // OPcache flag from ?opcache= (ADR-0031, on by default since ADR-0035),
 // forwarded to the worker.
 let currentOpcacheParam = null;
-// Database mode from ?db= (ADR-0037): "mysql" or null (the SQLite default),
-// forwarded to the worker. Part of the source identity, so a switch boots clean.
-let currentDbParam = null;
 let currentPath = "/";
 // Set while the user types in the address bar, cleared on submit or blur.
 let addressEdited = false;
@@ -234,7 +230,6 @@ async function updateFrame() {
 
   const url = resolveRemoteUrl(scopeId, currentRuntimeId, currentPath, {
     opcache: currentOpcacheParam,
-    db: currentDbParam,
   });
   instanceId = globalThis.crypto.randomUUID();
   url.searchParams.set("instance", instanceId);
@@ -822,20 +817,9 @@ async function main() {
   currentOmekaVersion = selection.omekaVersion;
   currentRuntimeId = selection.runtimeId;
   currentOpcacheParam = urlParams.opcache;
-  currentDbParam = dbUrlParam(urlParams.db);
   appendLog(
     `Runtime selection: php=${currentPhpVersion}, omeka=${currentOmekaVersion}, runtime=${currentRuntimeId}`,
   );
-  if (currentDbParam) {
-    appendLog(
-      "Database mode: mysql (experimental MySQL dialect on SQLite, ADR-0037)",
-    );
-  } else if (!isKnownDbMode(urlParams.db)) {
-    appendLog(
-      `Unknown database mode "${urlParams.db}"; using sqlite. Supported: sqlite, mysql.`,
-      true,
-    );
-  }
 
   // Error monitoring (Sentry) — a no-op unless config.sentry.dsn is set.
   // The Playground Build ID is the Sentry release, so an issue names the exact

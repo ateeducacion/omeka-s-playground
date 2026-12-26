@@ -198,26 +198,22 @@ checked first, before the command reaches `exec()`.
 - `src/runtime/bootstrap.js` — `Omeka\Cli` override delegates PHP commands to `exec()`
 - `tests/spawn-handler.test.mjs` — unit tests for allowlist and spawn logic
 
-## Experimental MySQL dialect on SQLite (`?db=mysql`)
+## Database
 
-`?db=mysql` runs Omeka S on its MySQL code path against a SQLite file, through
-the library [mysql-shim](https://github.com/erseco/mysql-shim) and its Doctrine DBAL 2.13 driver. Decision, alternatives,
-licences and known limits:
-[ADR-0037](architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md).
+Omeka S runs its own MySQL code against a SQLite file, through the library
+[mysql-shim](https://github.com/erseco/mysql-shim) and its Doctrine DBAL 2.13
+driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md);
+measurements and known limits in
+[ADR-0037](architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md)).
 
 ### Runtime
 
-- The flag is forwarded shell → remote → worker → bootstrap, like `?opcache=`.
-  Without it nothing changes: no extra URL parameter, message field or file.
-- MySQL mode writes a `database.ini` with `driverClass`, `path` and the
-  `journal_mode = WAL` pragma (the one of Omeka's own SQLite branch), uses
-  `/persist/mutable/db/omeka.mysql.sqlite` (the default mode keeps
-  `/persist/mutable/db/omeka.sqlite`), and writes
-  `/internal/shared/preload/mysql-shim.php` so php-wasm loads the library's
+- `database.ini` has `driverClass`, `path`
+  (`/persist/mutable/db/omeka.mysql.sqlite`) and the `journal_mode = WAL` pragma.
+- `/internal/shared/preload/mysql-shim.php` makes php-wasm load the library's
   autoloader before every web and CLI script.
-- The mode is part of the blueprint source identity, so a switch is a clean
-  boot. The runtime also resets a scope whose journal holds the other mode's
-  database. Expect a fresh install after every switch.
+- A scope that holds `/persist/mutable/db/omeka.sqlite`, the file of the earlier
+  native SQLite platform, is reset at boot.
 
 ### Build
 
@@ -231,7 +227,7 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
 - The pin names a commit of that repository's `main`. To take a newer library,
   move it to another commit of `main` (one of a branch may stop being
   downloadable after a squash merge), rebuild the bundles and rerun
-  `tests/e2e/mysql-mode.spec.mjs`.
+  `tests/e2e/database.spec.mjs`.
 - To build from a local checkout of the library, without downloading:
 
   ```bash
@@ -242,18 +238,16 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
   script.
 - `scripts/patch-omeka-source.mjs` applies the exact-match patches in
   `scripts/lib/omeka-source-patches.mjs` and fails the build when the upstream
-  text is not found exactly once. If a fork branch changes that line, update
+  text is not found exactly once. If Omeka S changes that line, update
   the patch; do not loosen the match.
 
 ### Tests
 
 ```bash
-node --test tests/db-mode.test.mjs tests/php-worker-db-mode.test.mjs \
+node --test tests/database.test.mjs \
   tests/omeka-source-patches.test.mjs tests/fetch-mysql-shim.test.mjs
-npx playwright test tests/e2e/mysql-mode.spec.mjs
+npx playwright test tests/e2e/database.spec.mjs
 ```
-
-The browser spec needs a bundle that contains the library.
 
 ## Exclusive scope ownership
 

@@ -231,7 +231,6 @@ test("registers the SW, boots the PHP worker and loads the scoped frame", async 
   assert.match(worker.url.pathname, /\/dist\/php-worker\.bundle\.js$/u);
   assert.equal(worker.url.searchParams.get("instance"), "i1");
   assert.equal(worker.url.searchParams.get("opcache"), "0");
-  assert.equal(worker.url.searchParams.has("db"), false);
   assert.deepEqual(worker.options, { type: "module" });
   assert.equal(worker.posted[0].kind, "configure-blueprint");
   assert.deepEqual(worker.posted[0].runtimeParams, {
@@ -365,56 +364,6 @@ test("registers the SW, boots the PHP worker and loads the scoped frame", async 
     Object.assign(new window.Event("pageshow"), { persisted: true }),
   );
   assert.equal(window.reloaded, true);
-});
-
-test("forwards the MySQL database mode to the worker, by URL and by message (ADR-0037)", async () => {
-  const serviceWorker = createServiceWorkerContainer({ controlled: true });
-  await bootRemote({
-    search: "?scope=s7&instance=i7&db=MySQL",
-    navigator: { serviceWorker, locks: createLocks() },
-  });
-  await waitFor(() => FakeWorker.instances.length === 1, "worker spawn");
-  const worker = FakeWorker.instances[0];
-  assert.equal(worker.url.searchParams.get("db"), "mysql");
-  assert.deepEqual(worker.posted[0].runtimeParams, {
-    scopeId: "s7",
-    runtimeId: RUNTIME,
-    instanceId: "i7",
-    opcacheParam: null,
-    dbParam: "mysql",
-  });
-  // Let the boot finish: a pending readiness wait holds a 30 s timer.
-  worker.emit("message", {
-    data: { kind: "worker-ready", scopeId: "s7", runtimeId: RUNTIME },
-  });
-  await flush();
-});
-
-test("keeps the default database mode out of the worker URL and message", async () => {
-  for (const [index, db] of ["sqlite", "postgres", ""].entries()) {
-    const serviceWorker = createServiceWorkerContainer({ controlled: true });
-    await bootRemote({
-      search: `?scope=s8${index}&instance=i8&db=${db}`,
-      navigator: { serviceWorker, locks: createLocks() },
-    });
-    await waitFor(() => FakeWorker.instances.length === index + 1, "worker");
-    const worker = FakeWorker.instances[index];
-    assert.equal(worker.url.searchParams.has("db"), false, db);
-    assert.deepEqual(
-      worker.posted[0].runtimeParams,
-      {
-        scopeId: `s8${index}`,
-        runtimeId: RUNTIME,
-        instanceId: "i8",
-        opcacheParam: null,
-      },
-      db,
-    );
-    worker.emit("message", {
-      data: { kind: "worker-ready", scopeId: `s8${index}`, runtimeId: RUNTIME },
-    });
-    await flush();
-  }
 });
 
 test("an already-controlled tab reuses the SW and honours an early ready path", async () => {

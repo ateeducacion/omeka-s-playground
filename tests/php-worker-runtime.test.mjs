@@ -8,7 +8,6 @@ import { createFakeRawPhp } from "./helpers/fake-php.mjs";
 // worker's own queueing, crash recovery and snapshot logic run for real.
 const stubs = {
   "./src/runtime/bootstrap.js": `
-    export const PLAYGROUND_DB_PATH = "/persist/mutable/db/omeka.sqlite";
     export const bootstrapOmeka = (o) => globalThis.__workerStub.bootstrapOmeka(o);
     export const startCoreArchivePrefetch = (o) => globalThis.__workerStub.startCoreArchivePrefetch(o);`,
   "./src/runtime/php-loader.js":
@@ -29,7 +28,7 @@ registerHooks({
   },
 });
 
-const DB_PATH = "/persist/mutable/db/omeka.sqlite";
+const DB_PATH = "/persist/mutable/db/omeka.mysql.sqlite";
 const shell = [];
 const workerMessages = [];
 const bridgeOut = [];
@@ -367,8 +366,6 @@ describe("php-worker", () => {
     assert.equal(cli.options.mainPhp, php);
     assert.deepEqual(cli.options.spawnOptions, { cwd: "/x" });
     assert.equal(cli.options.runtimeId, "php83-omeka421");
-    // No ?db= on the worker URL or in the runtime params: the default mode.
-    assert.equal(cli.options.dbMode, "sqlite");
     behavior.request = async () => new Response("page");
   });
 

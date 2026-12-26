@@ -3,22 +3,18 @@
 // must appear exactly once; anything else fails the build, so an upstream
 // change can never drop a patch silently.
 
-// Omeka's environment check requires ext-pdo_mysql whenever the connection is
-// not SQLite. The experimental MySQL-dialect mode (?db=mysql) reaches that
-// branch with the mysql-shim Doctrine driver, which talks to pdo_sqlite: for
-// that driver, and only for it, require pdo_sqlite instead. Every other check
-// (PHP version, MySQL version through SELECT VERSION()) still runs.
-// See docs/architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md.
-export const MYSQL_SHIM_ENVIRONMENT_PATCH = {
-  name: "mysql-shim-environment-check",
+// Omeka's environment check asks for extensions that php-wasm does not have:
+// fileinfo, and pdo_mysql, whose place takes the mysql-shim Doctrine driver on
+// pdo_sqlite. The other checks (PHP version, MySQL version through
+// SELECT VERSION()) still run.
+export const REQUIRED_EXTENSIONS_PATCH = {
+  name: "required-extensions",
   file: "application/src/Stdlib/Environment.php",
-  from: "        $requiredDbExtension = $isSqlite ? 'pdo_sqlite' : 'pdo_mysql';\n",
-  to:
-    "        // Omeka S Playground: the MySQL-on-SQLite driver runs on pdo_sqlite.\n" +
-    "        $requiredDbExtension = ($isSqlite || $connection->getDriver() instanceof \\MysqlShim\\Doctrine\\Dbal2\\Driver) ? 'pdo_sqlite' : 'pdo_mysql';\n",
+  from: "const PHP_REQUIRED_EXTENSIONS = ['fileinfo', 'mbstring', 'PDO', 'pdo_mysql', 'xml'];",
+  to: "const PHP_REQUIRED_EXTENSIONS = ['mbstring', 'PDO', 'pdo_sqlite'];",
 };
 
-export const OMEKA_SOURCE_PATCHES = [MYSQL_SHIM_ENVIRONMENT_PATCH];
+export const OMEKA_SOURCE_PATCHES = [REQUIRED_EXTENSIONS_PATCH];
 
 function countOccurrences(source, needle) {
   let count = 0;

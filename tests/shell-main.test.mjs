@@ -330,100 +330,13 @@ describe("shell runtime selection", () => {
     );
   });
 
-  it("keeps the default database mode out of the frame URL and the log", async (t) => {
-    const env = await boot(t);
-    assert.equal(env.frameUrl().searchParams.has("db"), false);
-    assert.doesNotMatch(env.logText(), /[Dd]atabase mode/u);
-    assert.equal(
-      env.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
-      "default",
-    );
-  });
-
-  it("forwards ?db=mysql to the runtime and says so (ADR-0037)", async (t) => {
-    const env = await boot(t, { query: "&db=MySQL&opcache=0" });
-    const url = env.frameUrl();
-    assert.equal(url.searchParams.get("db"), "mysql");
-    assert.equal(url.searchParams.get("opcache"), "0");
-    // A first boot of the tab is not a mode switch.
-    assert.equal(url.searchParams.has("clean"), false);
-    assert.match(
-      env.logText(),
-      /Database mode: mysql \(experimental MySQL dialect on SQLite, ADR-0037\)/u,
-    );
-    assert.doesNotMatch(env.logText(), /Unknown database mode/u);
-    assert.equal(env.$("#log-panel").querySelectorAll("span.error").length, 0);
-    assert.equal(
-      env.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
-      "default|db:mysql",
-    );
-  });
-
-  it("boots clean when the database mode changed since the last boot", async (t) => {
-    const saved = JSON.stringify({ runtimeId: "php84-omeka411", path: "/x" });
-    const toMysql = await boot(t, {
-      query: "&db=mysql",
-      session: {
-        [STATE_KEY]: saved,
-        [`blueprint-source:${SCOPE}`]: "default",
-      },
-    });
-    assert.equal(toMysql.frameUrl().searchParams.get("clean"), "1");
-    assert.equal(toMysql.frameUrl().searchParams.get("db"), "mysql");
-    // A clean boot ignores the path and runtime saved by the other mode.
-    assert.equal(toMysql.frameUrl().searchParams.get("path"), "/admin");
-    assert.equal(
-      toMysql.frameUrl().searchParams.get("runtime"),
-      DEFAULT_RUNTIME,
-    );
-
-    const toSqlite = await boot(t, {
-      session: {
-        [STATE_KEY]: saved,
-        [`blueprint-source:${SCOPE}`]: "default|db:mysql",
-      },
-    });
-    assert.equal(toSqlite.frameUrl().searchParams.get("clean"), "1");
-    assert.equal(toSqlite.frameUrl().searchParams.has("db"), false);
-    assert.equal(
-      toSqlite.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
-      "default",
-    );
-  });
-
-  it("keeps the data when the same database mode is reloaded", async (t) => {
+  it("ignores ?db= (ADR-0038)", async (t) => {
     const env = await boot(t, {
       query: "&db=mysql",
-      session: {
-        [STATE_KEY]: JSON.stringify({ path: "/admin/item" }),
-        [`blueprint-source:${SCOPE}`]: "default|db:mysql",
-      },
-    });
-    assert.equal(env.frameUrl().searchParams.has("clean"), false);
-    assert.equal(env.frameUrl().searchParams.get("db"), "mysql");
-    assert.equal(env.frameUrl().searchParams.get("path"), "/admin/item");
-  });
-
-  it("falls back to SQLite on an unknown database mode, with a warning", async (t) => {
-    const env = await boot(t, {
-      query: "&db=postgres",
       session: { [`blueprint-source:${SCOPE}`]: "default" },
     });
     assert.equal(env.frameUrl().searchParams.has("db"), false);
     assert.equal(env.frameUrl().searchParams.has("clean"), false);
-    assert.match(
-      env.logText(),
-      /Unknown database mode "postgres"; using sqlite\. Supported: sqlite, mysql\./u,
-    );
-    assert.doesNotMatch(env.logText(), /Database mode: mysql/u);
-    // Shown as an error line, so it stands out in the log panel.
-    const errors = [...env.$("#log-panel").querySelectorAll("span.error")];
-    assert.equal(errors.length, 1);
-    assert.match(errors[0].textContent, /Unknown database mode "postgres"/u);
-
-    const explicit = await boot(t, { query: "&db=sqlite" });
-    assert.equal(explicit.frameUrl().searchParams.has("db"), false);
-    assert.doesNotMatch(explicit.logText(), /[Dd]atabase mode/u);
   });
 
   it("uses the blueprint's landing page and preferred versions", async (t) => {

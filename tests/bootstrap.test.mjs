@@ -8,17 +8,17 @@ import {
   OMEKA_FILES_PATH,
   OMEKA_ROOT,
   PLAYGROUND_CONFIG_PATH,
-  PLAYGROUND_DB_PATH,
   PLAYGROUND_PREPEND_PATH,
   prepareOmekaRuntimeFilesystem,
   startCoreArchivePrefetch,
 } from "../src/runtime/bootstrap.js";
 import { wrapPhpInstance } from "../src/runtime/php-compat.js";
 import {
-  MYSQL_DB_PATH,
+  LEGACY_DB_PATH,
   MYSQL_SHIM_PRELOAD_PATH,
   PHP_PRELOAD_DIR,
-} from "../src/shared/db-mode.js";
+  PLAYGROUND_DB_PATH,
+} from "../src/shared/database.js";
 import { createFakeRawPhp, stubFetch } from "./helpers/fake-php.mjs";
 
 const config = JSON.parse(
@@ -31,6 +31,7 @@ const CORE_FILES = {
   "index.php": "<?php // front controller",
   "bootstrap.php": "<?php",
   "config/.keep": "",
+  "mysql-shim/autoload.php": "<?php // shim autoloader",
 };
 
 function buildCore(files = CORE_FILES) {
@@ -54,19 +55,13 @@ function buildCore(files = CORE_FILES) {
   };
 }
 
-// A core bundle that carries the MySQL-on-SQLite library (ADR-0037).
-const CORE_FILES_WITH_SHIM = {
-  ...CORE_FILES,
-  "mysql-shim/autoload.php": "<?php // shim autoloader",
-};
-const SQLITE_DATABASE_INI = `driver = "pdo_sqlite"\npath = "${PLAYGROUND_DB_PATH}"\n`;
-const MYSQL_DATABASE_INI = [
+const DATABASE_INI = [
   'user = ""',
   'password = ""',
   'dbname = "omeka"',
   'host = ""',
   'driverClass = "MysqlShim\\Doctrine\\Dbal2\\Driver"',
-  `path = "${MYSQL_DB_PATH}"`,
+  `path = "${PLAYGROUND_DB_PATH}"`,
   'driverOptions.pragmas.0 = "journal_mode = WAL"',
   "",
 ].join("\n");
@@ -128,7 +123,7 @@ function runBootstrap(ctx, options = {}) {
 const readText = (raw, path) => dec(raw.FS.readFile(path));
 
 describe("prepareOmekaRuntimeFilesystem", () => {
-  it("extracts the prefetched core, links files/ and writes SQLite + PHP config", async () => {
+  it("extracts the prefetched core, links files/ and writes the database and PHP config", async () => {
     const ctx = setup();
     const result = await prepareOmekaRuntimeFilesystem({
       blueprint: {
@@ -167,9 +162,9 @@ describe("prepareOmekaRuntimeFilesystem", () => {
     );
     assert.equal(FS.readlink(`${OMEKA_ROOT}/files`), OMEKA_FILES_PATH);
 
-    assert.match(
+    assert.equal(
       readText(ctx.raw, `${OMEKA_ROOT}/config/database.ini`),
-      new RegExp(`driver = "pdo_sqlite"\\npath = "${PLAYGROUND_DB_PATH}"`),
+      DATABASE_INI,
     );
 
     const local = readText(ctx.raw, `${OMEKA_ROOT}/config/local.config.php`);
@@ -197,7 +192,7 @@ describe("prepareOmekaRuntimeFilesystem", () => {
     assert.equal(result.effectiveConfig.debug.enabled, true);
     assert.ok(
       ctx.messages.some(
-        (m) => m.message === "Writing SQLite and local config overrides.",
+        (m) => m.message === "Writing database and local config overrides.",
       ),
     );
   });
@@ -275,45 +270,16 @@ describe("prepareOmekaRuntimeFilesystem", () => {
     assert.equal(ctx.raw.FS.readlink(`${OMEKA_ROOT}/files`), OMEKA_FILES_PATH);
   });
 
-  it("writes exactly the SQLite connection and no preload file in the default mode", async () => {
-    for (const dbMode of [undefined, "sqlite", "unknown"]) {
-      const ctx = setup();
-      await prepareOmekaRuntimeFilesystem({
-        blueprint: {},
-        config,
-        // Even a bundle that ships the library must not load it by default.
-        corePrefetch: Promise.resolve(buildCore(CORE_FILES_WITH_SHIM)),
-        dbMode,
-        php: ctx.php,
-        runtimeId: "rt",
-      });
-      assert.equal(
-        readText(ctx.raw, `${OMEKA_ROOT}/config/database.ini`),
-        SQLITE_DATABASE_INI,
-      );
-      assert.equal(ctx.raw.FS.analyzePath(PHP_PRELOAD_DIR).exists, false);
-      assert.doesNotMatch(
-        readText(ctx.raw, PLAYGROUND_PREPEND_PATH),
-        /mysql-shim/,
-      );
-    }
-  });
-
-  it("writes the MySQL connection and registers the library's autoloader in MySQL mode", async () => {
+  it("registers the library's autoloader", async () => {
     const ctx = setup();
     await prepareOmekaRuntimeFilesystem({
       blueprint: {},
       config,
-      corePrefetch: Promise.resolve(buildCore(CORE_FILES_WITH_SHIM)),
-      dbMode: "mysql",
+      corePrefetch: Promise.resolve(buildCore()),
       php: ctx.php,
       publish: ctx.publish,
       runtimeId: "rt",
     });
-    assert.equal(
-      readText(ctx.raw, `${OMEKA_ROOT}/config/database.ini`),
-      MYSQL_DATABASE_INI,
-    );
     // php-wasm requires every file of the preload directory before a script.
     assert.equal(
       MYSQL_SHIM_PRELOAD_PATH,
@@ -325,20 +291,18 @@ describe("prepareOmekaRuntimeFilesystem", () => {
       preload,
       /\nrequire_once '\/www\/omeka\/mysql-shim\/autoload\.php';\n$/,
     );
-    // The rest of the runtime configuration does not depend on the mode.
     assert.match(readText(ctx.raw, "/php.ini"), /session\.save_path=/);
     assert.ok(
       ctx.raw.FS.analyzePath(`${OMEKA_ROOT}/config/local.config.php`).exists,
     );
   });
 
-  it("reuses an existing preload directory in MySQL mode", async () => {
+  it("reuses an existing preload directory", async () => {
     const ctx = setup({ files: { [`${PHP_PRELOAD_DIR}/other.php`]: "<?php" } });
     await prepareOmekaRuntimeFilesystem({
       blueprint: {},
       config,
-      corePrefetch: Promise.resolve(buildCore(CORE_FILES_WITH_SHIM)),
-      dbMode: "mysql",
+      corePrefetch: Promise.resolve(buildCore()),
       php: ctx.php,
       runtimeId: "rt",
     });
@@ -346,20 +310,18 @@ describe("prepareOmekaRuntimeFilesystem", () => {
     assert.ok(ctx.raw.FS.analyzePath(MYSQL_SHIM_PRELOAD_PATH).exists);
   });
 
-  it("refuses MySQL mode when the bundle does not carry the library", async () => {
+  it("refuses a bundle that does not carry the library", async () => {
     const ctx = setup();
     await assert.rejects(
       prepareOmekaRuntimeFilesystem({
         blueprint: {},
         config,
-        corePrefetch: Promise.resolve(buildCore()),
-        dbMode: "mysql",
+        corePrefetch: Promise.resolve(buildCore({ "index.php": "<?php" })),
         php: ctx.php,
         runtimeId: "rt",
       }),
-      /does not include the MySQL-on-SQLite library \(\/www\/omeka\/mysql-shim\/autoload\.php\); \?db=mysql is unavailable/,
+      /does not include the MySQL-on-SQLite library \(\/www\/omeka\/mysql-shim\/autoload\.php\)\. Rebuild the bundle\./,
     );
-    // Nothing was configured for a mode that cannot run.
     assert.equal(
       ctx.raw.FS.analyzePath(`${OMEKA_ROOT}/config/database.ini`).exists,
       false,
@@ -379,7 +341,7 @@ describe("prepareOmekaRuntimeFilesystem", () => {
         php: ctx.php,
         runtimeId: "rt",
       }),
-      /parity mismatch: 3 != 99/,
+      /parity mismatch: 4 != 99/,
     );
   });
 
@@ -592,7 +554,7 @@ describe("bootstrapOmeka", () => {
   it("resets persisted state on clean boot", async () => {
     const ctx = setup({
       files: {
-        "/persist/mutable/db/omeka.sqlite": "old-db",
+        [PLAYGROUND_DB_PATH]: "old-db",
         "/persist/runtime/content-seeded.json": "{}",
       },
     });
@@ -606,82 +568,55 @@ describe("bootstrapOmeka", () => {
     assert.equal(ctx.messages[0].message, "Resetting persisted runtime state.");
   });
 
-  it("resets a scope that was last booted in the other database mode", async () => {
-    const cases = [
-      { dbMode: "mysql", foreign: PLAYGROUND_DB_PATH, own: MYSQL_DB_PATH },
-      { dbMode: "sqlite", foreign: MYSQL_DB_PATH, own: PLAYGROUND_DB_PATH },
-      { dbMode: undefined, foreign: MYSQL_DB_PATH, own: PLAYGROUND_DB_PATH },
-    ];
-    for (const { dbMode, foreign, own } of cases) {
-      const ctx = setup({
-        files: {
-          [foreign]: "other-mode-db",
-          "/persist/runtime/content-seeded.json": "{}",
-          [`${OMEKA_FILES_PATH}/original/photo.jpg`]: "JPG",
-        },
-      });
-      await runBootstrap(ctx, {
-        corePrefetch: Promise.resolve(buildCore(CORE_FILES_WITH_SHIM)),
-        dbMode,
-      });
-      const { FS } = ctx.raw;
-      // The other mode's database, uploads and seed marker are all gone...
-      assert.equal(FS.analyzePath(foreign).exists, false, String(dbMode));
-      assert.equal(
-        FS.analyzePath("/persist/runtime/content-seeded.json").exists,
-        false,
-      );
-      assert.equal(
-        FS.analyzePath(`${OMEKA_FILES_PATH}/original/photo.jpg`).exists,
-        false,
-      );
-      // ...and the layout is back for a fresh install in the requested mode.
-      assert.ok(FS.analyzePath("/persist/mutable/db").exists);
-      assert.equal(FS.analyzePath(own).exists, false);
-      assert.deepEqual(ctx.messages[0], {
-        message: "Database mode changed. Resetting persisted runtime state.",
-        progress: 0.16,
-      });
-      assert.ok(
-        !ctx.messages.some(
-          (m) => m.message === "Resetting persisted runtime state.",
-        ),
-      );
+  it("resets a site saved on the native SQLite platform (ADR-0038)", async () => {
+    const ctx = setup({
+      files: {
+        [LEGACY_DB_PATH]: "old-db",
+        "/persist/runtime/content-seeded.json": "{}",
+        [`${OMEKA_FILES_PATH}/original/photo.jpg`]: "JPG",
+      },
+    });
+    await runBootstrap(ctx);
+    const { FS } = ctx.raw;
+    // The old database, its uploads and its seed marker are all gone...
+    for (const path of [
+      LEGACY_DB_PATH,
+      "/persist/runtime/content-seeded.json",
+      `${OMEKA_FILES_PATH}/original/photo.jpg`,
+    ]) {
+      assert.equal(FS.analyzePath(path).exists, false, path);
     }
+    // ...and the layout is back for a fresh install.
+    assert.ok(FS.analyzePath("/persist/mutable/db").exists);
+    assert.deepEqual(ctx.messages[0], {
+      message:
+        "The saved site uses an earlier database format. Resetting persisted runtime state.",
+      progress: 0.16,
+    });
   });
 
-  it("keeps a scope whose database belongs to the requested mode", async () => {
-    const cases = [
-      { dbMode: "mysql", own: MYSQL_DB_PATH },
-      { dbMode: "sqlite", own: PLAYGROUND_DB_PATH },
-      { dbMode: undefined, own: PLAYGROUND_DB_PATH },
-    ];
-    for (const { dbMode, own } of cases) {
-      const ctx = setup({
-        files: {
-          [own]: "own-db",
-          "/persist/runtime/content-seeded.json": "{}",
-        },
-      });
-      await runBootstrap(ctx, {
-        corePrefetch: Promise.resolve(buildCore(CORE_FILES_WITH_SHIM)),
-        dbMode,
-      });
-      assert.equal(readText(ctx.raw, own), "own-db", String(dbMode));
-      assert.ok(
-        ctx.raw.FS.analyzePath("/persist/runtime/content-seeded.json").exists,
-      );
-      assert.ok(!ctx.messages.some((m) => /Resetting/.test(m.message)));
-    }
+  it("keeps a saved site", async () => {
+    const ctx = setup({
+      files: {
+        [PLAYGROUND_DB_PATH]: "own-db",
+        "/persist/runtime/content-seeded.json": "{}",
+      },
+    });
+    await runBootstrap(ctx);
+    assert.equal(readText(ctx.raw, PLAYGROUND_DB_PATH), "own-db");
+    assert.ok(
+      ctx.raw.FS.analyzePath("/persist/runtime/content-seeded.json").exists,
+    );
+    assert.ok(!ctx.messages.some((m) => /Resetting/.test(m.message)));
   });
 
-  it("reports a clean boot as such even when the other mode's database is there", async () => {
-    const ctx = setup({ files: { [MYSQL_DB_PATH]: "db" } });
+  it("reports a clean boot as such even when an old database is there", async () => {
+    const ctx = setup({ files: { [LEGACY_DB_PATH]: "db" } });
     await runBootstrap(ctx, { clean: true });
-    assert.equal(ctx.raw.FS.analyzePath(MYSQL_DB_PATH).exists, false);
+    assert.equal(ctx.raw.FS.analyzePath(LEGACY_DB_PATH).exists, false);
     assert.equal(ctx.messages[0].message, "Resetting persisted runtime state.");
     assert.ok(
-      !ctx.messages.some((m) => /Database mode changed/.test(m.message)),
+      !ctx.messages.some((m) => /earlier database format/.test(m.message)),
     );
   });
 
@@ -741,29 +676,6 @@ describe("bootstrapOmeka", () => {
         (m) => m.message === "Bundle version changed. Resetting mutable files.",
       ),
     );
-  });
-
-  it("drops the MySQL-mode database when the bundle manifest changed in MySQL mode", async () => {
-    const ctx = setup({
-      files: {
-        [MYSQL_DB_PATH]: "db",
-        [PLAYGROUND_CONFIG_PATH]: JSON.stringify({
-          manifest: { release: "4.1.1" },
-        }),
-      },
-    });
-    await runBootstrap(ctx, {
-      corePrefetch: Promise.resolve(buildCore(CORE_FILES_WITH_SHIM)),
-      dbMode: "mysql",
-    });
-    assert.equal(ctx.raw.FS.analyzePath(MYSQL_DB_PATH).exists, false);
-    assert.equal(ctx.raw.FS.analyzePath(PLAYGROUND_CONFIG_PATH).exists, false);
-    assert.ok(
-      ctx.messages.some(
-        (m) => m.message === "Bundle version changed. Resetting mutable files.",
-      ),
-    );
-    assert.ok(!ctx.messages.some((m) => /Database mode/.test(m.message)));
   });
 
   it("keeps the database when the saved manifest matches", async () => {

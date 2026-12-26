@@ -86,7 +86,6 @@ export async function executeCliCommandInRuntime({
   blueprint,
   commandSpec,
   config,
-  dbMode,
   mainPhp,
   runtime,
   runtimeId,
@@ -113,9 +112,6 @@ export async function executeCliCommandInRuntime({
   await prepareOmekaRuntimeFilesystem({
     blueprint,
     config,
-    // Same database mode as the request runtime (ADR-0037): the CLI process
-    // must read the database.ini and prepend of the site it works on.
-    dbMode,
     php: cliPhp,
     runtimeId,
   });

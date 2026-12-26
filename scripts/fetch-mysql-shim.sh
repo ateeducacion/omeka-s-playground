@@ -2,8 +2,8 @@
 
 # Install the MySQL-dialect-on-SQLite library (mysql-shim) into a directory.
 # scripts/build-omeka-bundle.sh calls it so every core bundle carries the
-# library at /www/omeka/mysql-shim (the experimental ?db=mysql mode).
-# See docs/architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md.
+# library at /www/omeka/mysql-shim.
+# See docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md.
 #
 # The library has its own repository, https://github.com/erseco/mysql-shim. This
 # script takes it from a pinned commit and runs the library's own bin/build-dist.sh, which downloads the
@@ -26,8 +26,8 @@ set -eu
 #
 # Always name a commit of that repository's main branch: one that is on no
 # branch, as after a squash merge, is not guaranteed to stay downloadable.
-# v0.1.0
-MYSQL_SHIM_PINNED_REF="88a8a60b809043b2728b8a35ce290309f7433db2"
+# v0.1.1
+MYSQL_SHIM_PINNED_REF="17a21589f38cbb1e24b4222bf428e2113c874eb8"
 MYSQL_SHIM_REPOSITORY="erseco/mysql-shim"
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
