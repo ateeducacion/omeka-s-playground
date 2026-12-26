@@ -92,10 +92,7 @@ describe("fetch-mysql-shim.sh", () => {
       source,
       /https:\/\/github\.com\/\$MYSQL_SHIM_REPOSITORY\/archive\/\$REF\.tar\.gz/u,
     );
-    assert.match(
-      source,
-      /^MYSQL_SHIM_REPOSITORY="erseco\/mysql-shim"$/mu,
-    );
+    assert.match(source, /^MYSQL_SHIM_REPOSITORY="erseco\/mysql-shim"$/mu);
   });
 
   it("prints usage without a target", () => {
@@ -245,13 +242,7 @@ describe("fetch-mysql-shim.sh", () => {
     writeFileSync(join(top, "README.md"), "not extracted");
     const tar = spawnSync(
       "tar",
-      [
-        "-czf",
-        join(cache, `${REF}.tar.gz`),
-        "-C",
-        source,
-        `mysql-shim-${REF}`,
-      ],
+      ["-czf", join(cache, `${REF}.tar.gz`), "-C", source, `mysql-shim-${REF}`],
       { encoding: "utf8" },
     );
     assert.equal(tar.status, 0, tar.stderr);
