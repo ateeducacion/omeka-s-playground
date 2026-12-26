@@ -14,7 +14,7 @@
 #                     type "git" — backward compat with the old single
 #                     version build).
 #   OMEKA_REF_BRANCH  Override the git branch (same as above).
-#   MYSQL_SHIM_DIR    Local php/mysql-shim checkout to bundle instead of the
+#   MYSQL_SHIM_DIR    Local checkout of mysql-shim to bundle instead of the
 #                     pinned commit (see scripts/fetch-mysql-shim.sh).
 
 set -eu
