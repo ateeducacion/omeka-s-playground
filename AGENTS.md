@@ -104,8 +104,8 @@ A reload may not settle at `load`; use the existing spec's reload/readiness patt
 - Normalize journal operations before hydration to avoid copying every repeated
   SQLite write. Keep recovery checkpoints coherent; replay only safe GET/HEAD
   requests after a crash, with restart-loop guards intact.
-  Snapshot the SQLite DB together with its `-journal` file: without it, a crash
-  mid-transaction leaves a damaged DB. Reset `forceCleanBoot` after a clean
+  Snapshot the SQLite DB together with its `-wal` and `-journal` files: without
+  them, a crash loses committed rows or leaves a damaged DB. Reset `forceCleanBoot` after a clean
   boot, or crash recovery wipes the data.
 - Worker and Service Worker changes, including their runtime/blueprint imports,
   require `npm run build-worker`. Clear Service Worker caches before manual

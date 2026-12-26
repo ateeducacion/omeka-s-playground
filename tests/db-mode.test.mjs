@@ -196,9 +196,6 @@ describe("buildDatabaseIni", () => {
   });
 
   it("journals the MySQL file the way Omeka journals its SQLite file", () => {
-    // Crash recovery copies the database file alone. That copy is only whole
-    // when a transaction in progress has not touched the file yet, which is
-    // what a write-ahead log guarantees and a rollback journal does not.
     // Omeka's SQLite branch sets this itself; its MySQL branch never would.
     assert.match(
       buildDatabaseIni("mysql"),

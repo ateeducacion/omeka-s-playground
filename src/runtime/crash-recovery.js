@@ -85,19 +85,22 @@ export function requestPathname(request) {
  * to keep DB + files coherent without traversing the whole upload tree.
  */
 /**
- * Read the rollback journal that SQLite leaves next to the DB when PHP dies in
- * the middle of a transaction. A large transaction writes pages to the DB before
- * it commits, and only this file can undo them: without it the DB is damaged.
+ * Read the files that SQLite leaves next to the DB when PHP dies with it open.
+ * The DB alone is not enough: "-journal" undoes a transaction that had already
+ * written pages to it, and "-wal" holds committed rows that are not in it yet.
  */
-function readHotJournal(rawPhp, dbPath) {
-  const path = `${dbPath}-journal`;
-  try {
-    if (!rawPhp.fileExists(path)) return null;
-    const data = new Uint8Array(rawPhp.readFileAsBuffer(path));
-    return data.byteLength > 0 ? { path, data } : null;
-  } catch {
-    return null;
+function readSqliteLogs(rawPhp, dbPath) {
+  const logs = [];
+  for (const path of [`${dbPath}-journal`, `${dbPath}-wal`]) {
+    try {
+      if (!rawPhp.fileExists(path)) continue;
+      const data = new Uint8Array(rawPhp.readFileAsBuffer(path));
+      if (data.byteLength > 0) logs.push({ path, data });
+    } catch {
+      // Unreadable file — skip
+    }
   }
+  return logs;
 }
 
 export function createSnapshotManager({
@@ -307,7 +310,7 @@ export function createSnapshotManager({
         savedDbSnapshot = {
           path: effectiveDbPath,
           data: new Uint8Array(data),
-          journal: readHotJournal(rawPhp, effectiveDbPath),
+          logs: readSqliteLogs(rawPhp, effectiveDbPath),
         };
         postShell({
           kind: "trace",
@@ -364,13 +367,12 @@ export function createSnapshotManager({
       if (savedDbSnapshot) {
         try {
           rawPhp.writeFile(savedDbSnapshot.path, savedDbSnapshot.data);
-          if (savedDbSnapshot.journal) {
-            // SQLite rolls the unfinished transaction back on its first connection.
-            const { path, data } = savedDbSnapshot.journal;
+          // SQLite applies them on its first connection.
+          for (const { path, data } of savedDbSnapshot.logs) {
             rawPhp.writeFile(path, data);
             postShell({
               kind: "trace",
-              detail: `[snapshot] restored the DB rollback journal (${data.byteLength} bytes)`,
+              detail: `[snapshot] restored ${path.slice(path.lastIndexOf("/") + 1)} (${data.byteLength} bytes)`,
             });
           }
           postShell({
