@@ -1,15 +1,14 @@
 import { expect, test } from "@playwright/test";
 
-// Experimental MySQL-dialect database mode (`?db=mysql`, ADR-0037): Omeka runs
-// its unmodified MySQL code path against the mysql-shim Doctrine driver, with
-// the data in its own SQLite file. These flows go through the real admin UI in
-// the nested runtime frame; the journal in IndexedDB shows which database file
-// the scope actually holds.
+// Omeka runs its own MySQL code against the mysql-shim Doctrine driver, with
+// the data in a SQLite file (ADR-0038). These flows go through the real admin UI
+// in the nested runtime frame; the journal in IndexedDB shows which database
+// file the scope actually holds.
 
 test.describe.configure({ timeout: 300_000 });
 
-const SQLITE_DB = "/persist/mutable/db/omeka.sqlite";
-const MYSQL_DB = "/persist/mutable/db/omeka.mysql.sqlite";
+const LEGACY_DB = "/persist/mutable/db/omeka.sqlite";
+const DB = "/persist/mutable/db/omeka.mysql.sqlite";
 // A title made of words no seeded item uses.
 const ITEM_TITLE = "Zanzibar lighthouse survey";
 const SEEDED_TITLE = "The Garden of Earthly Delights";
@@ -116,16 +115,13 @@ function journaledDatabases(page) {
   });
 }
 
-test("installs Omeka on the MySQL dialect, creates and finds an item, and keeps it across a reload", async ({
+test("installs Omeka on its MySQL code, creates and finds an item, and keeps it across a reload", async ({
   page,
 }) => {
-  await page.goto("/?db=mysql");
+  await page.goto("/");
   await expectInstalledDashboard(page);
 
-  const frame = page.locator("#site-frame");
   const log = page.locator("#log-panel");
-  await expect(frame).toHaveAttribute("src", /[?&]db=mysql(&|$)/);
-  await expect(log).toContainText("Database mode: mysql");
   // a fresh install through Omeka's own installer, with the blueprint content
   await expect(log).toContainText('Created site "Omeka S Playground Site"');
   await open(page, "/admin/item");
@@ -152,15 +148,16 @@ test("installs Omeka on the MySQL dialect, creates and finds an item, and keeps 
   const none = await searchItems(page, "xylophonist");
   await expect(none).toContainText("Omeka could not find any items.");
 
-  // The data lives in the mode's own file; the SQLite-mode file never exists.
-  await expect.poll(() => journaledDatabases(page)).toEqual([MYSQL_DB]);
+  await expect.poll(() => journaledDatabases(page)).toEqual([DB]);
 
-  // Reload: same mode, same scope, no clean boot, no second install.
+  // Reload: same scope, no clean boot, no second install.
   await page.waitForTimeout(2500);
   await page.reload({ waitUntil: "commit" });
   await expectInstalledDashboard(page);
-  await expect(frame).toHaveAttribute("src", /[?&]db=mysql(&|$)/);
-  await expect(frame).not.toHaveAttribute("src", /clean=1/);
+  await expect(page.locator("#site-frame")).not.toHaveAttribute(
+    "src",
+    /clean=1/,
+  );
   await expect(log).toContainText("Bootstrap complete");
   await expect(log).not.toContainText("Created site");
   await expectItemFoundBy(page, "Zanzibar", ITEM_TITLE);
@@ -170,83 +167,54 @@ test("installs Omeka on the MySQL dialect, creates and finds an item, and keeps 
   ).toHaveCount(1);
 });
 
-test("switching the database mode in a tab boots a clean site in the new mode", async ({
-  page,
-}) => {
-  const frame = page.locator("#site-frame");
-  const log = page.locator("#log-panel");
-
-  await page.goto("/?db=mysql");
-  await expectInstalledDashboard(page);
-  const scope = (await frame.getAttribute("src")).match(/scope=([^&]+)/)[1];
-  await createItem(page, ITEM_TITLE);
-  await expect.poll(() => journaledDatabases(page)).toEqual([MYSQL_DB]);
-  await page.waitForTimeout(2500);
-
-  // Without the flag: the default SQLite mode, on the same scope. The mode is
-  // part of the source identity, so this is a clean boot and a new install.
-  await page.goto("/");
-  await expectInstalledDashboard(page);
-  await expect(frame).toHaveAttribute("src", new RegExp(`scope=${scope}`));
-  await expect(frame).toHaveAttribute("src", /clean=1/);
-  await expect(frame).not.toHaveAttribute("src", /[?&]db=/);
-  await expect(log).not.toContainText("Database mode: mysql");
-  await expect(log).toContainText('Created site "Omeka S Playground Site"');
-  await open(page, "/admin/item");
-  const defaultItems = remoteFrame(page).locator("#content");
-  await expect(
-    defaultItems.getByRole("link", { name: SEEDED_TITLE, exact: true }),
-  ).toHaveCount(1);
-  await expect(defaultItems).not.toContainText(ITEM_TITLE);
-
-  // The default mode works as before: create, full-text search, own DB file.
-  await createItem(page, "Quokka census ledger");
-  await expectItemFoundBy(page, "quokka", "Quokka census ledger");
-  await expect.poll(() => journaledDatabases(page)).toEqual([SQLITE_DB]);
-  await page.waitForTimeout(2500);
-
-  // And back: clean again, nothing from either earlier site.
-  await page.goto("/?db=mysql");
-  await expectInstalledDashboard(page);
-  await expect(frame).toHaveAttribute("src", new RegExp(`scope=${scope}`));
-  await expect(frame).toHaveAttribute("src", /clean=1/);
-  await expect(frame).toHaveAttribute("src", /[?&]db=mysql(&|$)/);
-  await open(page, "/admin/item");
-  const mysqlItems = remoteFrame(page).locator("#content");
-  await expect(
-    mysqlItems.getByRole("link", { name: SEEDED_TITLE, exact: true }),
-  ).toHaveCount(1);
-  await expect(mysqlItems).not.toContainText(ITEM_TITLE);
-  await expect(mysqlItems).not.toContainText("Quokka census ledger");
-  await expect.poll(() => journaledDatabases(page)).toEqual([MYSQL_DB]);
-});
-
-test("a scope reopened in the other mode without its session state is reset by the runtime", async ({
+test("a site saved on the native SQLite platform starts clean", async ({
   page,
   context,
 }) => {
-  await page.goto("/?db=mysql");
+  await page.goto("/");
   await expectInstalledDashboard(page);
   const scope = (await page.locator("#site-frame").getAttribute("src")).match(
     /scope=([^&]+)/,
   )[1];
   await createItem(page, ITEM_TITLE);
-  await expect.poll(() => journaledDatabases(page)).toEqual([MYSQL_DB]);
+  await expect.poll(() => journaledDatabases(page)).toEqual([DB]);
   await page.waitForTimeout(2500);
   // One tab owns a scope at a time.
   await page.close();
 
-  // A new tab has no sessionStorage, so the shell cannot see the mode change
-  // and does not ask for a clean boot. The runtime finds the other mode's
-  // database in the restored journal and resets the persisted state itself.
+  // Give the saved database the name it had before ADR-0038.
   const other = await context.newPage();
+  await other.goto("/playground.config.json");
+  await other.evaluate(
+    async ({ name, from, to }) => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction("ops", "readwrite");
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        const cursor = transaction.objectStore("ops").openCursor();
+        cursor.onsuccess = () => {
+          const entry = cursor.result;
+          if (!entry) return;
+          if (entry.value.path === from) {
+            entry.update({ ...entry.value, path: to });
+          }
+          entry.continue();
+        };
+      });
+      db.close();
+    },
+    { name: `omeka-fs-journal:${scope}`, from: DB, to: LEGACY_DB },
+  );
+
   await other.goto(`/?scope=${scope}`);
   await expectInstalledDashboard(other);
-  const frame = other.locator("#site-frame");
-  await expect(frame).toHaveAttribute("src", new RegExp(`scope=${scope}`));
-  await expect(frame).not.toHaveAttribute("src", /clean=1/);
   const log = other.locator("#log-panel");
-  await expect(log).toContainText("Database mode changed");
+  await expect(log).toContainText("earlier database format");
   await expect(log).toContainText('Created site "Omeka S Playground Site"');
   await open(other, "/admin/item");
   const items = remoteFrame(other).locator("#content");
@@ -254,5 +222,5 @@ test("a scope reopened in the other mode without its session state is reset by t
     items.getByRole("link", { name: SEEDED_TITLE, exact: true }),
   ).toHaveCount(1);
   await expect(items).not.toContainText(ITEM_TITLE);
-  await expect.poll(() => journaledDatabases(other)).toEqual([SQLITE_DB]);
+  await expect.poll(() => journaledDatabases(other)).toEqual([DB]);
 });

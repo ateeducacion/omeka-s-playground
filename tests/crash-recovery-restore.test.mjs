@@ -10,7 +10,7 @@ import {
 } from "../src/runtime/crash-recovery.js";
 import { createFakeRawPhp } from "./helpers/fake-php.mjs";
 
-const DB_PATH = "/persist/mutable/db/omeka.sqlite";
+const DB_PATH = "/persist/mutable/db/omeka.mysql.sqlite";
 const UPLOADS = "/persist/mutable/files";
 const ADDON_DIR = "/persist/addons/modules/Mapping";
 
@@ -109,7 +109,9 @@ describe("snapshot hydrate/restore round trip", () => {
     assert.equal(fresh.readFileAsText(DB_PATH), "torn");
     assert.equal(fresh.readFileAsText(`${DB_PATH}-journal`), "undo");
     assert.ok(
-      details().includes("[snapshot] restored omeka.sqlite-journal (4 bytes)"),
+      details().includes(
+        "[snapshot] restored omeka.mysql.sqlite-journal (4 bytes)",
+      ),
     );
   });
 

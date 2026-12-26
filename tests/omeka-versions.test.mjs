@@ -31,17 +31,6 @@ describe("OMEKA_VERSIONS", () => {
     assert.equal(DEFAULT_OMEKA_VERSION, "4.3.0");
   });
 
-  it("uses the matching SQLite support branch for each Omeka line", () => {
-    const branches = Object.fromEntries(
-      OMEKA_VERSIONS.map((entry) => [entry.version, entry.source.branch]),
-    );
-
-    assert.equal(branches["4.1.1"], "feature/experimental-sqlite-support-4.1");
-    assert.equal(branches["4.2.1"], "feature/experimental-sqlite-support-4.2");
-    assert.equal(branches["4.3.0"], "feature/experimental-sqlite-support-4.3");
-    assert.equal(branches.develop, "feature/experimental-sqlite-support");
-  });
-
   it("exposes the full PHP matrix and a sensible default", () => {
     assert.deepEqual(ALL_PHP_VERSIONS, ["8.1", "8.2", "8.3", "8.4", "8.5"]);
     assert.equal(DEFAULT_PHP_VERSION, "8.3");
@@ -254,13 +243,6 @@ describe("parseQueryParams", () => {
     );
     assert.equal(parseQueryParams("https://example.com/").opcache, null);
   });
-
-  it("reads the database mode flag as written (ADR-0037)", () => {
-    assert.equal(parseQueryParams("https://example.com/?db=mysql").db, "mysql");
-    assert.equal(parseQueryParams("https://example.com/?db=Nope").db, "Nope");
-    assert.equal(parseQueryParams("https://example.com/?db=").db, null);
-    assert.equal(parseQueryParams("https://example.com/").db, null);
-  });
 });
 
 describe("buildManifestFilename", () => {
@@ -318,9 +300,8 @@ describe("version table and runtime id boundaries", () => {
         bundleDir: "4.1.1",
         phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
         source: {
-          type: "git",
-          repository: "https://github.com/ateeducacion/omeka-s.git",
-          branch: "feature/experimental-sqlite-support-4.1",
+          type: "release-zip",
+          url: "https://github.com/omeka/omeka-s/releases/download/v4.1.1/omeka-s-4.1.1.zip",
         },
         default: false,
       },
@@ -332,9 +313,8 @@ describe("version table and runtime id boundaries", () => {
         bundleDir: "4.2.1",
         phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
         source: {
-          type: "git",
-          repository: "https://github.com/ateeducacion/omeka-s.git",
-          branch: "feature/experimental-sqlite-support-4.2",
+          type: "release-zip",
+          url: "https://github.com/omeka/omeka-s/releases/download/v4.2.1/omeka-s-4.2.1.zip",
         },
         default: false,
       },
@@ -346,9 +326,8 @@ describe("version table and runtime id boundaries", () => {
         bundleDir: "4.3.0",
         phpVersions: ["8.2", "8.3", "8.4", "8.5"],
         source: {
-          type: "git",
-          repository: "https://github.com/ateeducacion/omeka-s.git",
-          branch: "feature/experimental-sqlite-support-4.3",
+          type: "release-zip",
+          url: "https://github.com/omeka/omeka-s/releases/download/v4.3.0/omeka-s-4.3.0.zip",
         },
         default: true,
       },
@@ -361,8 +340,8 @@ describe("version table and runtime id boundaries", () => {
         phpVersions: ["8.2", "8.3", "8.4", "8.5"],
         source: {
           type: "git",
-          repository: "https://github.com/ateeducacion/omeka-s.git",
-          branch: "feature/experimental-sqlite-support",
+          repository: "https://github.com/omeka/omeka-s.git",
+          branch: "develop",
         },
         default: false,
       },

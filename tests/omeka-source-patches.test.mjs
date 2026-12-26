@@ -13,8 +13,8 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   applyExactPatch,
-  MYSQL_SHIM_ENVIRONMENT_PATCH,
   OMEKA_SOURCE_PATCHES,
+  REQUIRED_EXTENSIONS_PATCH,
 } from "../scripts/lib/omeka-source-patches.mjs";
 
 const script = fileURLToPath(
@@ -23,24 +23,17 @@ const script = fileURLToPath(
 const root = mkdtempSync(join(tmpdir(), "omeka-source-patches-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 
-// The lines around the extension check in application/src/Stdlib/Environment.php
-// of the Omeka S fork (identical in the 4.1, 4.2, 4.3 and develop branches).
-const UPSTREAM = `        // Check for the appropriate DB extension
-        $requiredDbExtension = $isSqlite ? 'pdo_sqlite' : 'pdo_mysql';
-        if (!extension_loaded($requiredDbExtension)) {
-            $this->errorMessages[] = new Message(
-                'Omeka requires the PHP extension %s, but it is not loaded.', // @translate
-                $requiredDbExtension
-            );
-        }
+// The extension list in application/src/Stdlib/Environment.php of Omeka S
+// (identical in 4.1.1, 4.2.1, 4.3.0 and develop).
+const UPSTREAM = `    const PHP_REQUIRED_EXTENSIONS = ['fileinfo', 'mbstring', 'PDO', 'pdo_mysql', 'xml'];
 `;
-const PATCHED_LINE =
-  "        $requiredDbExtension = ($isSqlite || $connection->getDriver() instanceof \\MysqlShim\\Doctrine\\Dbal2\\Driver) ? 'pdo_sqlite' : 'pdo_mysql';\n";
+const PATCHED = `    const PHP_REQUIRED_EXTENSIONS = ['mbstring', 'PDO', 'pdo_sqlite'];
+`;
 
 let stageCounter = 0;
 function stage(environmentSource) {
   const dir = join(root, String(stageCounter++));
-  const file = join(dir, MYSQL_SHIM_ENVIRONMENT_PATCH.file);
+  const file = join(dir, REQUIRED_EXTENSIONS_PATCH.file);
   mkdirSync(dirname(file), { recursive: true });
   if (environmentSource !== null) {
     writeFileSync(file, environmentSource);
@@ -52,42 +45,10 @@ function run(...args) {
   return spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 }
 
-describe("MYSQL_SHIM_ENVIRONMENT_PATCH (ADR-0037)", () => {
-  it("targets Omeka's environment check and is the only source patch", () => {
-    assert.equal(
-      MYSQL_SHIM_ENVIRONMENT_PATCH.file,
-      "application/src/Stdlib/Environment.php",
-    );
-    assert.equal(
-      MYSQL_SHIM_ENVIRONMENT_PATCH.name,
-      "mysql-shim-environment-check",
-    );
-    assert.deepEqual(OMEKA_SOURCE_PATCHES, [MYSQL_SHIM_ENVIRONMENT_PATCH]);
-  });
-
-  it("requires pdo_sqlite instead of pdo_mysql for the library's driver only", () => {
-    const patched = applyExactPatch(UPSTREAM, MYSQL_SHIM_ENVIRONMENT_PATCH);
-    assert.ok(patched.includes(PATCHED_LINE));
-    assert.ok(
-      !patched.includes("$requiredDbExtension = $isSqlite ? 'pdo_sqlite'"),
-    );
-    // Every other line of the check is untouched: a real MySQL connection
-    // still needs pdo_mysql, and the extension is still verified.
-    const [before, after] = UPSTREAM.split(MYSQL_SHIM_ENVIRONMENT_PATCH.from);
-    assert.ok(patched.startsWith(before));
-    assert.ok(patched.endsWith(after));
-    assert.equal(
-      patched,
-      `${before}        // Omeka S Playground: the MySQL-on-SQLite driver runs on pdo_sqlite.\n${PATCHED_LINE}${after}`,
-    );
-  });
-
-  it("names the driver class exactly as the library declares it", () => {
-    assert.ok(
-      MYSQL_SHIM_ENVIRONMENT_PATCH.to.includes(
-        "instanceof \\MysqlShim\\Doctrine\\Dbal2\\Driver)",
-      ),
-    );
+describe("REQUIRED_EXTENSIONS_PATCH (ADR-0038)", () => {
+  it("is the only source patch and asks for what php-wasm has", () => {
+    assert.deepEqual(OMEKA_SOURCE_PATCHES, [REQUIRED_EXTENSIONS_PATCH]);
+    assert.equal(applyExactPatch(UPSTREAM, REQUIRED_EXTENSIONS_PATCH), PATCHED);
   });
 });
 
@@ -117,9 +78,9 @@ describe("applyExactPatch", () => {
   });
 
   it("fails on a tree that is already patched instead of patching twice", () => {
-    const once = applyExactPatch(UPSTREAM, MYSQL_SHIM_ENVIRONMENT_PATCH);
+    const once = applyExactPatch(UPSTREAM, REQUIRED_EXTENSIONS_PATCH);
     assert.throws(
-      () => applyExactPatch(once, MYSQL_SHIM_ENVIRONMENT_PATCH),
+      () => applyExactPatch(once, REQUIRED_EXTENSIONS_PATCH),
       /found it 0 time\(s\)\./,
     );
   });
@@ -138,21 +99,21 @@ describe("patch-omeka-source.mjs", () => {
     assert.equal(result.stdout, "");
     assert.equal(
       result.stderr,
-      "Patched application/src/Stdlib/Environment.php (mysql-shim-environment-check).\n",
+      "Patched application/src/Stdlib/Environment.php (required-extensions).\n",
     );
     const patched = readFileSync(file, "utf8");
     assert.ok(patched.startsWith("<?php\n"));
-    assert.ok(patched.includes(PATCHED_LINE));
+    assert.ok(patched.includes(PATCHED));
   });
 
   it("fails the build, naming the patch, when upstream changed the line", () => {
-    const changed = `<?php\n${UPSTREAM.replace("$isSqlite ?", "$isSqlite  ?")}`;
+    const changed = `<?php\n${UPSTREAM.replace("'xml'", "'dom'")}`;
     const { dir, file } = stage(changed);
     const result = run(dir);
     assert.equal(result.status, 1);
     assert.match(
       result.stderr,
-      /^patch-omeka-source: Cannot apply "mysql-shim-environment-check" to application\/src\/Stdlib\/Environment\.php: expected the upstream text exactly once, found it 0 time\(s\)\.\n$/,
+      /^patch-omeka-source: Cannot apply "required-extensions" to application\/src\/Stdlib\/Environment\.php: expected the upstream text exactly once, found it 0 time\(s\)\.\n$/,
     );
     assert.equal(readFileSync(file, "utf8"), changed);
   });

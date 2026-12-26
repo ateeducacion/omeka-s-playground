@@ -17,9 +17,8 @@ export const OMEKA_VERSIONS = [
     bundleDir: "4.1.1",
     phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
     source: {
-      type: "git",
-      repository: "https://github.com/ateeducacion/omeka-s.git",
-      branch: "feature/experimental-sqlite-support-4.1",
+      type: "release-zip",
+      url: "https://github.com/omeka/omeka-s/releases/download/v4.1.1/omeka-s-4.1.1.zip",
     },
     default: false,
   },
@@ -31,9 +30,8 @@ export const OMEKA_VERSIONS = [
     bundleDir: "4.2.1",
     phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
     source: {
-      type: "git",
-      repository: "https://github.com/ateeducacion/omeka-s.git",
-      branch: "feature/experimental-sqlite-support-4.2",
+      type: "release-zip",
+      url: "https://github.com/omeka/omeka-s/releases/download/v4.2.1/omeka-s-4.2.1.zip",
     },
     default: false,
   },
@@ -46,14 +44,12 @@ export const OMEKA_VERSIONS = [
     // Omeka S 4.3 requires PHP 8.2 or later
     phpVersions: ["8.2", "8.3", "8.4", "8.5"],
     source: {
-      type: "git",
-      repository: "https://github.com/ateeducacion/omeka-s.git",
-      branch: "feature/experimental-sqlite-support-4.3",
+      type: "release-zip",
+      url: "https://github.com/omeka/omeka-s/releases/download/v4.3.0/omeka-s-4.3.0.zip",
     },
     default: true,
   },
   {
-    // Development version of Omeka S, from the SQLite branch of develop
     version: "develop",
     label: "Omeka S develop",
     slug: "develop",
@@ -62,8 +58,8 @@ export const OMEKA_VERSIONS = [
     phpVersions: ["8.2", "8.3", "8.4", "8.5"],
     source: {
       type: "git",
-      repository: "https://github.com/ateeducacion/omeka-s.git",
-      branch: "feature/experimental-sqlite-support",
+      repository: "https://github.com/omeka/omeka-s.git",
+      branch: "develop",
     },
     default: false,
   },
@@ -349,8 +345,6 @@ export function parseQueryParams(urlOrSearchParams) {
     omekaVersion: params.get("omekaVersion") || null,
     // OPcache flag (ADR-0031, ADR-0035); "1"/"0", forwarded to the worker.
     opcache: params.get("opcache") || null,
-    // Database mode (ADR-0037): "mysql" or unset, forwarded to the worker.
-    db: params.get("db") || null,
   };
 }
 
