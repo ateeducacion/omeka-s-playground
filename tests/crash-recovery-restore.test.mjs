@@ -109,9 +109,7 @@ describe("snapshot hydrate/restore round trip", () => {
     assert.equal(fresh.readFileAsText(DB_PATH), "torn");
     assert.equal(fresh.readFileAsText(`${DB_PATH}-journal`), "undo");
     assert.ok(
-      details().includes(
-        "[snapshot] restored the DB rollback journal (4 bytes)",
-      ),
+      details().includes("[snapshot] restored omeka.sqlite-journal (4 bytes)"),
     );
   });
 
