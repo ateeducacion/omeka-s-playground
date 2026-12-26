@@ -166,8 +166,8 @@ is reported in the shell log). The pure logic lives in `src/shared/db-mode.js`.
 6. **Bundle.** `scripts/build-omeka-bundle.sh` adds the library to every Omeka
    version at `/www/omeka/mysql-shim/` (`autoload.php`, `src/`, `translator/`)
    through `scripts/fetch-mysql-shim.sh`, which downloads
-   `https://github.com/ateeducacion/moodle-playground/archive/<commit>.tar.gz`,
-   extracts `php/mysql-shim` and runs its `bin/build-dist.sh`. The commit is a
+   `https://github.com/erseco/mysql-shim/archive/<commit>.tar.gz` (until
+   2026-12-26, `php/mysql-shim` of moodle-playground) and runs its `bin/build-dist.sh`. The commit is a
    full SHA pinned in one place (`MYSQL_SHIM_PINNED_REF` in that script);
    `MYSQL_SHIM_DIR=<checkout>` builds from a local copy without downloading.
    A bundle without the library refuses `?db=mysql` with an explicit error.
@@ -262,7 +262,7 @@ panel, or if it stays unused and the bundle cost is not justified.
 
 ## References
 
-- moodle-playground ADR-0056 and `php/mysql-shim/README.md`
+- moodle-playground ADR-0056, and <https://github.com/erseco/mysql-shim>
   (<https://github.com/ateeducacion/moodle-playground>)
 - WordPress `sqlite-database-integration`:
   <https://github.com/WordPress/sqlite-database-integration>

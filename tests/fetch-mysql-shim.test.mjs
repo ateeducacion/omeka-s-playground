@@ -49,9 +49,9 @@ function tempDir(name) {
   return dir;
 }
 
-function fakeLibrary(parent, { buildDist = BUILD_DIST } = {}) {
-  const dir = join(parent, "php", "mysql-shim");
+function fakeLibrary(dir, { buildDist = BUILD_DIST } = {}) {
   mkdirSync(join(dir, "bin"), { recursive: true });
+  mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, "autoload.php"), "<?php");
   if (buildDist !== null) {
     writeFileSync(join(dir, "bin", "build-dist.sh"), buildDist);
@@ -92,11 +92,7 @@ describe("fetch-mysql-shim.sh", () => {
       source,
       /https:\/\/github\.com\/\$MYSQL_SHIM_REPOSITORY\/archive\/\$REF\.tar\.gz/u,
     );
-    assert.match(
-      source,
-      /^MYSQL_SHIM_REPOSITORY="ateeducacion\/moodle-playground"$/mu,
-    );
-    assert.match(source, /^MYSQL_SHIM_SUBDIR="php\/mysql-shim"$/mu);
+    assert.match(source, /^MYSQL_SHIM_REPOSITORY="erseco\/mysql-shim"$/mu);
   });
 
   it("prints usage without a target", () => {
@@ -241,18 +237,12 @@ describe("fetch-mysql-shim.sh", () => {
   it("takes the library from the cached tarball of the pinned commit", () => {
     const cache = tempDir("cache");
     const source = tempDir("source");
-    const top = join(source, `moodle-playground-${REF}`);
+    const top = join(source, `mysql-shim-${REF}`);
     fakeLibrary(top);
     writeFileSync(join(top, "README.md"), "not extracted");
     const tar = spawnSync(
       "tar",
-      [
-        "-czf",
-        join(cache, `${REF}.tar.gz`),
-        "-C",
-        source,
-        `moodle-playground-${REF}`,
-      ],
+      ["-czf", join(cache, `${REF}.tar.gz`), "-C", source, `mysql-shim-${REF}`],
       { encoding: "utf8" },
     );
     assert.equal(tar.status, 0, tar.stderr);
@@ -278,16 +268,16 @@ describe("fetch-mysql-shim.sh", () => {
   it("fails when the pinned commit has no library", () => {
     const cache = tempDir("cache");
     const source = tempDir("source");
-    mkdirSync(join(source, `moodle-playground-${REF}`, "src"), {
+    mkdirSync(join(source, `mysql-shim-${REF}`, "src"), {
       recursive: true,
     });
-    writeFileSync(join(source, `moodle-playground-${REF}`, "src", "a.js"), "");
+    writeFileSync(join(source, `mysql-shim-${REF}`, "src", "a.js"), "");
     spawnSync("tar", [
       "-czf",
       join(cache, `${REF}.tar.gz`),
       "-C",
       source,
-      `moodle-playground-${REF}`,
+      `mysql-shim-${REF}`,
     ]);
     const target = join(tempDir("stage"), "mysql-shim");
     const result = run([target], {
@@ -298,7 +288,7 @@ describe("fetch-mysql-shim.sh", () => {
     assert.match(
       result.stderr,
       new RegExp(
-        `ateeducacion/moodle-playground@${REF} has no php/mysql-shim\\.`,
+        `erseco/mysql-shim@${REF} is not the mysql-shim library\\.`,
         "u",
       ),
     );

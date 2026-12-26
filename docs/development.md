@@ -201,9 +201,7 @@ checked first, before the command reaches `exec()`.
 ## Experimental MySQL dialect on SQLite (`?db=mysql`)
 
 `?db=mysql` runs Omeka S on its MySQL code path against a SQLite file, through
-the `mysql-shim` library of
-[moodle-playground](https://github.com/ateeducacion/moodle-playground)
-(`php/mysql-shim`) and its Doctrine DBAL 2.13 driver. Decision, alternatives,
+the library [mysql-shim](https://github.com/erseco/mysql-shim) and its Doctrine DBAL 2.13 driver. Decision, alternatives,
 licences and known limits:
 [ADR-0037](architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md).
 
@@ -226,18 +224,18 @@ licences and known limits:
 Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
 `application/src/Stdlib/Environment.php`:
 
-- `scripts/fetch-mysql-shim.sh` downloads the moodle-playground commit pinned in
-  `MYSQL_SHIM_PINNED_REF` (a full SHA, the only place it is set), extracts
-  `php/mysql-shim` and runs its `bin/build-dist.sh`. Downloads are cached under
+- `scripts/fetch-mysql-shim.sh` downloads the commit of
+  [mysql-shim](https://github.com/erseco/mysql-shim) pinned in
+  `MYSQL_SHIM_PINNED_REF` (a full SHA, the only place it is set) and runs its `bin/build-dist.sh`. Downloads are cached under
   `.cache/mysql-shim/`. The build step needs `php` on `PATH` (or `PHP=<binary>`).
-- The pin names a commit of moodle-playground's `main`. To take a newer library,
+- The pin names a commit of that repository's `main`. To take a newer library,
   move it to another commit of `main` (one of a branch may stop being
   downloadable after a squash merge), rebuild the bundles and rerun
   `tests/e2e/mysql-mode.spec.mjs`.
 - To build from a local checkout of the library, without downloading:
 
   ```bash
-  MYSQL_SHIM_DIR=/path/to/moodle-playground/php/mysql-shim make bundle
+  MYSQL_SHIM_DIR=/path/to/mysql-shim make bundle
   ```
 
 - `MYSQL_SHIM_REF=<full commit SHA>` tries another commit without editing the

@@ -16,7 +16,7 @@ OMEKA_REF_BRANCH ?=
 #   make serve PORT=9090
 #   make bundle OMEKA_VERSION=4.1.1
 #   make bundle OMEKA_VERSION=4.3.0 OMEKA_REF=https://github.com/<org>/omeka-s.git OMEKA_REF_BRANCH=<branch>
-#   MYSQL_SHIM_DIR=<moodle-playground>/php/mysql-shim make bundle
+#   MYSQL_SHIM_DIR=<checkout of mysql-shim> make bundle
 #                         Bundle a local checkout of the MySQL-on-SQLite library
 #                         instead of the pinned commit (ADR-0037)
 
@@ -47,7 +47,7 @@ help:
 		'  PORT=9090 make serve' \
 		'  OMEKA_VERSION=4.1.1 make bundle' \
 		'  OMEKA_REF=<repo> OMEKA_REF_BRANCH=<branch> make bundle OMEKA_VERSION=4.3.0' \
-		'  MYSQL_SHIM_DIR=<moodle-playground>/php/mysql-shim make bundle'
+		'  MYSQL_SHIM_DIR=<checkout of mysql-shim> make bundle'
 
 deps:
 	npm install
