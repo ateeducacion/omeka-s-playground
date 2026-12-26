@@ -31,8 +31,7 @@ outside installed skill directories; read the section needed for the task.
   and the MySQL-on-SQLite library bundled at /www/omeka/mysql-shim. Its autoloader
   is registered through php-wasm's preload directory (/internal/shared/preload),
   written only in that mode. A mode switch is a clean boot.
-- OPcache is enabled during runtime but intentionally not journaled. Do not copy
-  Nextcloud or FacturaScripts' OPcache persistence policy into Omeka.
+- OPcache is enabled during runtime but intentionally not journaled.
 - Keep /persist/runtime/content-seeded.json so ordinary reloads do not recreate
   edited/deleted demo content. Clean boot clears it with the mutable journal.
 - For recovery changes, read php-worker.js, src/runtime/crash-recovery.js, and
