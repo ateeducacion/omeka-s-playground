@@ -143,9 +143,8 @@ is reported in the shell log). The pure logic lives in `src/shared/db-mode.js`.
    Omeka's `ConnectionFactory` takes its MySQL branch for any driver other than
    `pdo_sqlite`, so the installer and all core SQL are the upstream MySQL ones.
    That branch sets no SQLite pragma, so the file asks for the write-ahead log
-   that the SQLite branch sets itself: crash recovery copies the database file
-   alone, and with a rollback journal a transaction in progress would already
-   have changed that file.
+   that the SQLite branch sets itself. Crash recovery copies the database file
+   together with that log.
 3. **Separate database file.** MySQL mode uses
    `/persist/mutable/db/omeka.mysql.sqlite`; the default mode keeps
    `/persist/mutable/db/omeka.sqlite`. The two schemas are different and are
