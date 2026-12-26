@@ -26,7 +26,7 @@ set -eu
 #
 # Always name a commit of that repository's main branch: one that is on no
 # branch, as after a squash merge, is not guaranteed to stay downloadable.
-MYSQL_SHIM_PINNED_REF="cfd769138e7c83ff31af8d4e0448df6cdcf18a72"
+MYSQL_SHIM_PINNED_REF="f6fe6b2bcdaaab7fce9f7238be980511ad32f8cb"
 MYSQL_SHIM_REPOSITORY="erseco/mysql-shim"
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
