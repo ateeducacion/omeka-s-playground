@@ -12,7 +12,7 @@
 #                     default version).
 #   OMEKA_REF         Build from this git repository instead of the version's
 #                     own source.
-#   OMEKA_REF_BRANCH  Branch or tag of OMEKA_REF (default: the one of a version
+#   OMEKA_REF_BRANCH  Branch of OMEKA_REF (default: the one of a version
 #                     built from git, else develop).
 #   MYSQL_SHIM_DIR    Local checkout of mysql-shim to bundle instead of the
 #                     pinned commit (see scripts/fetch-mysql-shim.sh).
@@ -74,6 +74,9 @@ MANIFEST_PATH="$MANIFEST_DIR/$MANIFEST_FILE"
 # OMEKA_REF builds any version from a git repository instead of its own source.
 if [ -n "${OMEKA_REF:-}" ]; then
   SOURCE_TYPE=git
+elif [ -n "${OMEKA_REF_BRANCH:-}" ] && [ "$SOURCE_TYPE" != git ]; then
+  echo "build-omeka-bundle: OMEKA_REF_BRANCH needs OMEKA_REF: Omeka S $VERSION is built from its release ZIP." >&2
+  exit 2
 fi
 
 case "$SOURCE_TYPE" in

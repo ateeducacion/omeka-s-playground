@@ -25,8 +25,6 @@ import { mountReadonlyCore } from "./vfs.js";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-// Database of the default mode. The experimental MySQL-dialect mode keeps its
-// own file; resolve the active one with dbPathForMode(). See ADR-0037.
 export const PLAYGROUND_CONFIG_PATH =
   "/persist/mutable/config/playground-state.json";
 export const PLAYGROUND_PREPEND_PATH =
