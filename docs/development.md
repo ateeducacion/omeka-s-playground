@@ -240,6 +240,8 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
 
 - `MYSQL_SHIM_REF=<full commit SHA>` tries another commit without editing the
   script.
+- `/www/omeka/mysql-shim/SOURCE.json` tells which commit a bundle has, with a
+  checksum of the library's PHP files.
 - `scripts/patch-omeka-source.mjs` applies the exact-match patches in
   `scripts/lib/omeka-source-patches.mjs` and fails the build when the upstream
   text is not found exactly once. If a fork branch changes that line, update
@@ -254,6 +256,20 @@ npx playwright test tests/e2e/mysql-mode.spec.mjs
 ```
 
 The browser spec needs a bundle that contains the library.
+
+`tests/e2e/mysql-shim-candidate.spec.mjs` checks that Omeka runs on the library
+that the bundle was built with. With `MYSQL_SHIM_REF` it also tests what that
+commit changes, before its release:
+
+```bash
+export MYSQL_SHIM_REF=<full commit SHA>
+make bundle
+npx playwright test --browser=all tests/e2e/mysql-shim-candidate.spec.mjs
+```
+
+In CI, the job `mysql-shim-candidate` does it on pull requests. Its commit is
+the `MYSQL_SHIM_REF` of that job in `.github/workflows/ci.yml`, and the pin of
+the published bundles does not change.
 
 ## Exclusive scope ownership
 
