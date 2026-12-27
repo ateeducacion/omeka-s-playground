@@ -70,7 +70,7 @@ database of every site made before it, with only a line in the log.
 - Omeka S and its modules run the same SQL as on a MySQL server, and a new Omeka
   version does not need a branch of the fork.
 - A library must behave like MySQL. Its differences are in the
-  [README of mysql-shim](https://github.com/erseco/mysql-shim/blob/v0.2.0/README.md#known-differences-from-mysql).
+  [README of mysql-shim](https://github.com/erseco/mysql-shim/blob/v0.2.1/README.md#known-differences-from-mysql).
 - Installing a new site takes about 0.2 s more, and a reload the same. A page takes
   5 ms more, and 40 to 60 ms more if it lists items: 110 ms and not 61 for the
   admin list. ADR-0037 measured 8–12% for a mix of 60 pages; that mix hid the

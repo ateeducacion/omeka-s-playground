@@ -74,7 +74,7 @@ Most of what is left in a list of items is one statement, sent once for each ite
 
 ## Statistics
 
-The search by a property joins `resource` with `value`. Without statistics, SQLite looks the values up by their property and not by their resource, once for each item: 18 s with 10,000 items, natively, and 24 ms with them. `PRAGMA optimize`, in the `database.ini` that the runtime writes, updates them when a connection opens. Natively, it takes up to half a millisecond when there is nothing to do, and 80 ms after adding 10,000 items.
+The search by a property joins `resource` with `value`. Without statistics, SQLite looks the values up by their property and not by their resource, once for each item: 18 s with 10,000 items, natively, and 24 ms with them. Since 0.2.1, mysql-shim makes them when a connection ends. Before, `PRAGMA optimize` in the `database.ini` that the runtime writes did it when one opened.
 
 ## Repeat it
 
