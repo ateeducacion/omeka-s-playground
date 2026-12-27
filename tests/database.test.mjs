@@ -43,7 +43,6 @@ describe("database (ADR-0038)", () => {
         'driverClass = "MysqlShim\\Doctrine\\Dbal2\\Driver"',
         'path = "/persist/mutable/db/omeka.mysql.sqlite"',
         'driverOptions.pragmas.0 = "journal_mode = WAL"',
-        'driverOptions.pragmas.1 = "optimize = 0x10002"',
         "",
       ].join("\n"),
     );

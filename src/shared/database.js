@@ -30,10 +30,6 @@ export function buildDatabaseIni() {
     `path = "${PLAYGROUND_DB_PATH}"`,
     // The library's driver runs these before anything else.
     'driverOptions.pragmas.0 = "journal_mode = WAL"',
-    // Count the rows of the tables that have grown. Without it SQLite takes the
-    // wrong index of `value`, and a search by property takes seconds. When
-    // there is nothing to count, this takes less than a millisecond.
-    'driverOptions.pragmas.1 = "optimize = 0x10002"',
     "",
   ].join("\n");
 }

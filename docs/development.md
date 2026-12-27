@@ -208,8 +208,8 @@ driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md);
 ### Runtime
 
 - `database.ini` has `driverClass`, `path`
-  (`/persist/mutable/db/omeka.mysql.sqlite`) and two pragmas: the write-ahead log, and
-  `optimize`, which keeps the statistics that SQLite needs to choose an index.
+  (`/persist/mutable/db/omeka.mysql.sqlite`) and a pragma for the write-ahead log. The
+  library keeps the statistics that SQLite needs to choose an index.
 - `/internal/shared/preload/mysql-shim.php` makes php-wasm load the library's
   autoloader before every web and CLI script.
 - `config/local.config.php` replaces the service `Omeka\Environment`, because

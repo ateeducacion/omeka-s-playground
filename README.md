@@ -85,14 +85,14 @@ OPcache's file cache is on by default (`"opcache": true` in `playground.config.j
 
 There is no database server. Omeka S runs its own MySQL code, and a small PHP library, [mysql-shim](https://github.com/erseco/mysql-shim), runs it on a SQLite file ([ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md)). Modules send the same SQL as on a MySQL server.
 
-It is not MySQL. What a site can notice, with mysql-shim 0.2.0:
+It is not MySQL. What a site can notice, with mysql-shim 0.2.1:
 
 - Searches by a part of a text, and lists sorted by a text, ignore the case and the accents, as in MySQL. "Is exactly", `=` in a module's SQL and unique values ignore only the case of the letters without accents: `Jose` is not `José`.
-- Full-text search finds whole words and the start of words. It has no relevance order, stop words or minimum length.
+- Full-text search ignores the accents, and finds whole words of three letters or more, without the 36 stop words of MySQL. It has no relevance order.
 - `VARCHAR` lengths and the range of numbers are not enforced, and there is one connection, so nothing ever waits for a lock.
 - Geometries can be stored and read back, but there are no other spatial functions and no spatial indexes: see the Mapping module in [ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md).
 
-The library lists [every known difference](https://github.com/erseco/mysql-shim/blob/v0.2.0/README.md#known-differences-from-mysql).
+The library lists [every known difference](https://github.com/erseco/mysql-shim/blob/v0.2.1/README.md#known-differences-from-mysql).
 
 ### Make targets
 
