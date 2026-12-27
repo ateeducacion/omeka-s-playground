@@ -32,7 +32,7 @@ The application has five layers:
 
 At runtime:
 
-- the Omeka core is extracted from a ZIP bundle into writable MEMFS under `/www/omeka`
+- the Omeka core is extracted from a tar.zst bundle into writable MEMFS under `/www/omeka`
 - mutable state (SQLite database, config, uploads) lives under `/persist` in MEMFS
 - all state is ephemeral — closing the tab destroys everything
 - the shell hosts the running site in an iframe and exposes Back, Refresh, and Home navigation plus Admin and Docs links
@@ -45,7 +45,7 @@ At runtime:
 - **Blueprints** — declarative JSON files that configure the playground state at boot
 - **Crash recovery** — automatic WASM crash detection, DB snapshot, and replay of safe requests
 - **PHP Info diagnostics** — capture phpinfo() output from the runtime for debugging
-- **ZIP bundle loading** — Omeka core is distributed as a standard ZIP, cached with the Cache API
+- **Bundle loading** — Omeka core is distributed as a tar.zst file, cached with the Cache API
 
 ## Relationship to WordPress Playground
 

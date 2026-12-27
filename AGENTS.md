@@ -49,6 +49,9 @@ Generated output lives in `assets/omeka/`, `assets/manifests/`, and `dist/`.
 - Omeka is the official release and runs its own MySQL code over that SQLite file
   through the bundled `/www/omeka/mysql-shim` library (ADR-0038). Do not adapt
   Omeka or module SQL to SQLite here; fix the library.
+- Never delete a saved site without a choice of the user: a new build keeps it,
+  and one of the earlier SQLite platform is converted
+  (`src/runtime/legacy-database.js`) or, if that fails, left as it is.
 - `omeka-fs-journal:<scope>` persists `/persist`. OPcache is enabled for runtime
   use but intentionally not journaled. See `src/runtime/fs-persistence.js`.
   The `?opcache=` flag (ADR-0031, on by default since ADR-0035; `?opcache=0`

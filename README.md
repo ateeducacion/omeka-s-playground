@@ -49,21 +49,28 @@ index.html          Shell UI (toolbar, address bar, log panel)
        ├─ sw.js     Intercepts requests → routes to PHP worker
        └─ php-worker.js (bundled via esbuild)
             └─ @php-wasm/web (WebAssembly, PHP 8.1–8.5)
-                 ├─ Omeka core in writable MEMFS  (extracted from ZIP bundle)
-                 └─ In-memory state                (SQLite + config + files in MEMFS)
+                 ├─ Omeka core in writable MEMFS  (extracted from the tar.zst bundle)
+                 └─ Site data in MEMFS             (SQLite + config + files, saved for the tab in IndexedDB)
 ```
 
 1. The shell boots a scoped runtime host inside an iframe.
 2. The Service Worker intercepts all requests under `/playground/<scope>/<runtime>/…`.
-3. The PHP worker extracts the Omeka ZIP bundle into writable MEMFS.
-4. Omeka runs against an in-memory SQLite database — fully ephemeral, no persistence.
+3. The PHP worker extracts the Omeka bundle into writable MEMFS.
+4. Omeka runs its MySQL code on a SQLite file; the site is saved for the tab that made it.
 5. If the PHP runtime crashes (WASM OOM / file descriptor exhaustion), the worker snapshots the DB and addon files, boots a fresh runtime, and restores state automatically.
 
 **Default credentials:** `admin@example.com` / `password` (configurable in [`playground.config.json`](playground.config.json)).
 
-### No persistence by design
+### Where a site is kept
 
-All state lives in memory (Emscripten MEMFS). Closing the tab destroys everything. This is intentional — the playground is meant for exploration, demos, and testing, not for storing data.
+A site belongs to the browser tab that made it. The database, uploads and add-ons are saved in IndexedDB, so they are still there after a reload, or when the browser restores the tab. A new tab starts a new site, and nothing leaves the browser. The playground is for demos and tests, not for storing data: there is no way to open a site in another browser, and clearing the browser's data deletes it.
+
+| What happens | The saved site |
+|---|---|
+| Reload, or a new version of the playground is deployed | Kept |
+| It was made before the change to MySQL code ([ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md)) | Converted when its tab is opened again. If that is not possible, the page says why, changes nothing, and "Reset Playground" starts a new site |
+| Another blueprint, or another PHP or Omeka S version, in the same tab | Replaced by a new site |
+| "Reset Playground" | Replaced by a new, empty site |
 
 ### PHP version selection
 
@@ -85,7 +92,7 @@ It is not MySQL: one connection (locks are always granted), case-insensitive com
 |---------|-------------|
 | `make up` | Install deps, build the Omeka bundle, and serve locally |
 | `make prepare` | Install npm deps, vendor browser assets, and bundle the PHP worker |
-| `make bundle` | Fetch Omeka, run Composer, build the ZIP bundle and manifest |
+| `make bundle` | Fetch Omeka, run Composer if needed, build the tar.zst bundle and manifest |
 | `make serve` | Start the local dev server on port 8080, including the addon download proxy |
 | `make test` | Run unit tests |
 | `make lint` | Check code with Biome |
@@ -173,8 +180,8 @@ Omeka S 4.1.1, 4.2.1 and 4.3.0 are built from the official release ZIPs, and dev
 - `omeka.org` slug resolution depends on the current HTML download links on omeka.org.
 - Remote ZIP downloads need a proxy endpoint when the upstream host does not expose CORS headers.
 - PHP outbound HTTP is limited by the configured `outboundHttp.allowedHosts` and `allowedMethods`.
-- Browser compatibility is focused on Chromium; Firefox and Safari may need additional validation.
-- All state is ephemeral — closing the tab destroys everything.
+- CI runs all browser tests in Chromium, and the database tests in Firefox and WebKit too. Safari itself is not tested.
+- A site lives only in the tab that made it: see [Where a site is kept](#where-a-site-is-kept).
 
 ---
 
