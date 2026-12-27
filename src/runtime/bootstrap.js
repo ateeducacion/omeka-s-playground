@@ -6,18 +6,18 @@ import {
 import {
   buildDatabaseIni,
   buildMysqlShimPreload,
-  LEGACY_DB_PATH,
   MYSQL_SHIM_AUTOLOAD_PATH,
   MYSQL_SHIM_PRELOAD_PATH,
   PHP_PRELOAD_DIR,
-  PLAYGROUND_DB_PATH,
 } from "../shared/database.js";
+import { parseRuntimeId } from "../shared/omeka-versions.js";
 import {
   materializeBlueprintAddons,
   materializeBlueprintFiles,
   materializeBlueprintSources,
   mountPersistedAddons,
 } from "./addons.js";
+import { convertLegacyDatabase } from "./legacy-database.js";
 import { buildManifestState, fetchManifest } from "./manifest.js";
 import { resolveProxyUrl } from "./networking.js";
 import { mountReadonlyCore } from "./vfs.js";
@@ -34,10 +34,9 @@ export const OMEKA_FILES_PATH = "/persist/mutable/files";
 export const PLAYGROUND_BLUEPRINT_MEDIA_PATH =
   "/persist/runtime/blueprint-media";
 // Marker recording that the blueprint's *content* (items + itemSets) has already
-// been seeded for the current bundle/blueprint manifest. Lives under /persist so
-// it is journaled and survives reloads. Its presence makes the install script seed
-// content only once, so a user who deletes/edits a seeded item keeps that change
-// across reloads (a manifest change or ?clean=1/reset clears it → reseed).
+// been seeded. Lives under /persist so it is journaled and survives reloads. Its
+// presence makes the install script seed content only once, so a user who
+// deletes/edits a seeded item keeps that change (only a reset clears it).
 export const PLAYGROUND_CONTENT_MARKER_PATH =
   "/persist/runtime/content-seeded.json";
 
@@ -488,20 +487,11 @@ $state = [
 ];
 
 $warnings = [];
-// Seed blueprint content (items + itemSets) only once per manifest. After the
-// first successful provisioning we drop a marker keyed by the bundle manifest, so
-// on later reloads the content loops are skipped — a user who deleted or edited a
-// seeded item keeps that change. A manifest change (new signature) or a reset
-// (?clean=1 wipes /persist, removing the marker) reseeds.
+// Seed blueprint content (items + itemSets) only once per site: a user who
+// deleted or edited a seeded item keeps that change. A reset wipes /persist,
+// this marker included.
 $contentMarkerPath = '${PLAYGROUND_CONTENT_MARKER_PATH}';
-$contentSignature = '${phpString(JSON.stringify(manifestState))}';
-$shouldSeedContent = true;
-if (is_file($contentMarkerPath)) {
-  $previousSignature = @file_get_contents($contentMarkerPath);
-  if ($previousSignature !== false && $previousSignature === $contentSignature) {
-    $shouldSeedContent = false;
-  }
-}
+$shouldSeedContent = !is_file($contentMarkerPath);
 $shouldRerunBootstrap = false;
 $themeSpecsByName = [];
 foreach (($blueprint['themes'] ?? []) as $themeSpec) {
@@ -1502,7 +1492,7 @@ foreach (($blueprint['items'] ?? []) as $itemSpec) {
 
 if ($shouldSeedContent) {
   @mkdir(dirname($contentMarkerPath), 0777, true);
-  @file_put_contents($contentMarkerPath, $contentSignature);
+  @file_put_contents($contentMarkerPath, gmdate('c'));
 }
 file_put_contents($statePath, json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 echo "omeka-playground-bootstrap-complete\\n";
@@ -1804,15 +1794,6 @@ async function linkMutableFilesDir(php) {
   FS.symlink(OMEKA_FILES_PATH, targetPath);
 }
 
-async function safeUnlink(php, path) {
-  const about = await php.analyzePath(path);
-  if (!about?.exists) {
-    return;
-  }
-
-  await php.unlink(path);
-}
-
 async function readJson(php, path) {
   const about = await php.analyzePath(path);
   if (!about?.exists) {
@@ -1939,17 +1920,17 @@ export async function bootstrapOmeka({
   publish,
   runtimeId,
 }) {
-  if (clean) {
+  // Another Omeka S or PHP version is a choice of the user and starts a new
+  // site. A new build of the playground is not: it keeps the saved one, also
+  // when it no longer has the version that the site was made with.
+  const savedRuntimeId = (await readJson(php, PLAYGROUND_CONFIG_PATH))?.manifest
+    ?.runtimeId;
+  const versionChanged =
+    config.resetOnVersionMismatch &&
+    savedRuntimeId !== runtimeId &&
+    parseRuntimeId(savedRuntimeId) !== null;
+  if (clean || versionChanged) {
     publish("Resetting persisted runtime state.", 0.16);
-    await resetPersistedState(php);
-  } else if ((await php.analyzePath(LEGACY_DB_PATH)).exists) {
-    // A site saved before ADR-0038, on Omeka's native SQLite platform. Its
-    // uploads, addons and seed marker describe that database, so start clean
-    // instead of installing an empty site next to them.
-    publish(
-      "The saved site uses an earlier database format. Resetting persisted runtime state.",
-      0.16,
-    );
     await resetPersistedState(php);
   }
 
@@ -1963,16 +1944,11 @@ export async function bootstrapOmeka({
       publish,
       runtimeId,
     });
-  const savedState = await readJson(php, PLAYGROUND_CONFIG_PATH);
-
-  if (
-    effectiveConfig.resetOnVersionMismatch &&
-    savedState?.manifest &&
-    JSON.stringify(savedState.manifest) !== JSON.stringify(manifestState)
-  ) {
-    publish("Bundle version changed. Resetting mutable files.", 0.34);
-    await safeUnlink(php, PLAYGROUND_DB_PATH);
-    await safeUnlink(php, PLAYGROUND_CONFIG_PATH);
+  if (await convertLegacyDatabase(php, OMEKA_ROOT)) {
+    publish(
+      "Converted the database of a site made with an earlier version of the playground.",
+      0.5,
+    );
   }
   publish("Preparing blueprint modules and themes.", 0.52);
   const addonsState = await materializeBlueprintAddons({

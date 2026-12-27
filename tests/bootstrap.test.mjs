@@ -568,31 +568,69 @@ describe("bootstrapOmeka", () => {
     assert.equal(ctx.messages[0].message, "Resetting persisted runtime state.");
   });
 
-  it("resets a site saved on the native SQLite platform (ADR-0038)", async () => {
-    const ctx = setup({
-      files: {
-        [LEGACY_DB_PATH]: "old-db",
-        "/persist/runtime/content-seeded.json": "{}",
-        [`${OMEKA_FILES_PATH}/original/photo.jpg`]: "JPG",
-      },
+  it("converts a site saved on the native SQLite platform and keeps the old file", async () => {
+    const files = {
+      [LEGACY_DB_PATH]: "old-db",
+      "/persist/runtime/content-seeded.json": "{}",
+      [`${OMEKA_FILES_PATH}/original/photo.jpg`]: "JPG",
+    };
+    let ctx;
+    ctx = setup({
+      files,
+      onRun: scriptedRun({
+        "/playground-convert.php": () => {
+          ctx.raw.FS.writeFile(PLAYGROUND_DB_PATH, "converted");
+          return { body: "omeka-playground-conversion-complete" };
+        },
+      }),
     });
     await runBootstrap(ctx);
-    const { FS } = ctx.raw;
-    // The old database, its uploads and its seed marker are all gone...
-    for (const path of [
-      LEGACY_DB_PATH,
-      "/persist/runtime/content-seeded.json",
-      `${OMEKA_FILES_PATH}/original/photo.jpg`,
-    ]) {
-      assert.equal(FS.analyzePath(path).exists, false, path);
+    for (const [path, data] of Object.entries(files)) {
+      assert.equal(readText(ctx.raw, path), data, path);
     }
-    // ...and the layout is back for a fresh install.
-    assert.ok(FS.analyzePath("/persist/mutable/db").exists);
-    assert.deepEqual(ctx.messages[0], {
-      message:
-        "The saved site uses an earlier database format. Resetting persisted runtime state.",
-      progress: 0.16,
-    });
+    assert.equal(readText(ctx.raw, PLAYGROUND_DB_PATH), "converted");
+    assert.ok(
+      ctx.messages.some((m) => /^Converted the database/.test(m.message)),
+    );
+    assert.ok(!ctx.messages.some((m) => /Resetting/.test(m.message)));
+    // before Omeka opens the database for the first time
+    const uris = ctx.raw.runs.map((r) => r.relativeUri);
+    assert.ok(
+      uris.indexOf("/playground-convert.php") <
+        uris.indexOf("/playground-install.php"),
+    );
+
+    // The next boot has both files and uses the converted one.
+    const runs = ctx.raw.runs.length;
+    await runBootstrap(ctx);
+    assert.ok(
+      !ctx.raw.runs
+        .slice(runs)
+        .some((r) => r.relativeUri === "/playground-convert.php"),
+    );
+  });
+
+  it("stops and keeps everything when the conversion fails or PHP crashes", async () => {
+    for (const convert of [
+      () => ({ body: "the saved database is damaged" }),
+      () => {
+        throw new Error("the saved database is damaged");
+      },
+    ]) {
+      const ctx = setup({
+        files: { [LEGACY_DB_PATH]: "old-db" },
+        onRun: scriptedRun({ "/playground-convert.php": convert }),
+      });
+      await assert.rejects(
+        runBootstrap(ctx),
+        /could not be converted.*Nothing in it was changed.*Reset Playground.*the saved database is damaged/su,
+      );
+      assert.equal(readText(ctx.raw, LEGACY_DB_PATH), "old-db");
+      assert.equal(ctx.raw.FS.analyzePath(PLAYGROUND_DB_PATH).exists, false);
+      assert.ok(
+        !ctx.raw.runs.some((r) => r.relativeUri === "/playground-install.php"),
+      );
+    }
   });
 
   it("keeps a saved site", async () => {
@@ -616,7 +654,7 @@ describe("bootstrapOmeka", () => {
     assert.equal(ctx.raw.FS.analyzePath(LEGACY_DB_PATH).exists, false);
     assert.equal(ctx.messages[0].message, "Resetting persisted runtime state.");
     assert.ok(
-      !ctx.messages.some((m) => /earlier database format/.test(m.message)),
+      !ctx.raw.runs.some((r) => r.relativeUri === "/playground-convert.php"),
     );
   });
 
@@ -659,41 +697,43 @@ describe("bootstrapOmeka", () => {
     assert.equal(body.get("submit"), "Log in");
   });
 
-  it("drops the database and saved state when the bundle manifest changed", async () => {
-    const ctx = setup({
-      files: {
-        [PLAYGROUND_DB_PATH]: "db",
-        [PLAYGROUND_CONFIG_PATH]: JSON.stringify({
-          manifest: { release: "4.1.1" },
-        }),
-      },
-    });
-    await runBootstrap(ctx);
-    assert.equal(ctx.raw.FS.analyzePath(PLAYGROUND_DB_PATH).exists, false);
-    assert.equal(ctx.raw.FS.analyzePath(PLAYGROUND_CONFIG_PATH).exists, false);
-    assert.ok(
-      ctx.messages.some(
-        (m) => m.message === "Bundle version changed. Resetting mutable files.",
-      ),
-    );
+  const savedSite = (runtimeId) => ({
+    [PLAYGROUND_DB_PATH]: "db",
+    [PLAYGROUND_CONFIG_PATH]: JSON.stringify({
+      manifest: { runtimeId, sha256: "of-another-build", release: "4.1.1" },
+    }),
+    "/persist/runtime/content-seeded.json": "{}",
   });
 
-  it("keeps the database when the saved manifest matches", async () => {
-    const core = buildCore();
-    const manifestState = {
-      runtimeId: "php83-omeka421",
-      bundleVersion: config.bundleVersion,
-      release: "4.2.1",
-      sha256: "abc",
-      generatedAt: core.manifest.generatedAt,
-    };
-    const ctx = setup({
-      files: {
-        [PLAYGROUND_DB_PATH]: "db",
-        [PLAYGROUND_CONFIG_PATH]: JSON.stringify({ manifest: manifestState }),
-      },
+  it("starts a new site for another PHP or Omeka version", async () => {
+    for (const runtimeId of ["php84-omeka421", "php83-omeka411"]) {
+      const ctx = setup({ files: savedSite(runtimeId) });
+      await runBootstrap(ctx);
+      for (const path of Object.keys(savedSite(runtimeId))) {
+        assert.equal(ctx.raw.FS.analyzePath(path).exists, false, path);
+      }
+      assert.equal(
+        ctx.messages[0].message,
+        "Resetting persisted runtime state.",
+      );
+    }
+  });
+
+  it("keeps the site when the playground is deployed again", async () => {
+    // the same version, and one that the playground does not have any more
+    for (const runtimeId of ["php83-omeka421", "php83-omeka999"]) {
+      const ctx = setup({ files: savedSite(runtimeId) });
+      await runBootstrap(ctx);
+      assert.equal(readText(ctx.raw, PLAYGROUND_DB_PATH), "db");
+      assert.ok(!ctx.messages.some((m) => /Resetting/.test(m.message)));
+    }
+  });
+
+  it("keeps the site of another version when resetOnVersionMismatch is off", async () => {
+    const ctx = setup({ files: savedSite("php83-omeka411") });
+    await runBootstrap(ctx, {
+      config: { ...config, resetOnVersionMismatch: false },
     });
-    await runBootstrap(ctx, { corePrefetch: Promise.resolve(core) });
     assert.equal(readText(ctx.raw, PLAYGROUND_DB_PATH), "db");
   });
 

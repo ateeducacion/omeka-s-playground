@@ -452,11 +452,15 @@ describe("shell messages from the runtime", () => {
     assert.equal(env.frameUrl().searchParams.get("path"), "/s/site");
     assert.equal(env.channels.at(-2).closed, true);
 
+    // Asking for them boots PHP again; "Reset Playground" must work after it.
+    env.channel().emit({ kind: "progress", title: "Boot", detail: "again" });
+    assert.equal(env.$("#reset-button").disabled, true);
     // With diagnostics captured, a later error does not ask again.
     env.channel().emit({
       kind: "phpinfo",
       html: "<html><head></head><body>x</body></html>",
     });
+    assert.equal(env.$("#reset-button").disabled, false);
     const posts = env.remotePosts.length;
     env.channel().emit({ kind: "error", detail: "again" });
     assert.equal(env.remotePosts.length, posts);

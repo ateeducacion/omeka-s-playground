@@ -555,6 +555,9 @@ function bindShellChannel() {
         }
         break;
       case "phpinfo":
+        // After a failed boot this request boots PHP once more, and its
+        // progress locked the controls, "Reset Playground" among them.
+        setUiLocked(false);
         setPhpInfoContent(message.html || "");
         appendLog(message.detail || "Captured PHP runtime diagnostics.");
         break;

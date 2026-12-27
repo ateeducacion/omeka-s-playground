@@ -90,7 +90,7 @@ function buildLoadingResponse(message, status = 503) {
   // before interpolating into the HTML body so error details can never be
   // reinterpreted as markup in the playground iframe.
   return new Response(
-    `<!doctype html><meta charset="utf-8"><title>Omeka S Playground</title><body><pre>${escapeHtml(message)}</pre></body>`,
+    `<!doctype html><meta charset="utf-8"><title>Omeka S Playground</title><style>pre{white-space:pre-wrap}</style><body><pre>${escapeHtml(message)}</pre></body>`,
     {
       status,
       headers: {
