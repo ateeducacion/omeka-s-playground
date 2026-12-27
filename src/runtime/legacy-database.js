@@ -26,10 +26,8 @@ export async function convertLegacyDatabase(php, omekaRoot) {
     return false;
   }
 
-  await php.writeFile(
-    `${omekaRoot}/playground-convert.php`,
-    encoder.encode(buildConversionScript(omekaRoot)),
-  );
+  const script = `${omekaRoot}/playground-convert.php`;
+  await php.writeFile(script, encoder.encode(buildConversionScript(omekaRoot)));
   let output;
   try {
     const response = await php.request(
@@ -38,6 +36,9 @@ export async function convertLegacyDatabase(php, omekaRoot) {
     output = (await response.text()).trim();
   } catch (error) {
     output = String(error?.message || error);
+  } finally {
+    // Its URL would put the old data over the new ones.
+    await php.unlink(script);
   }
   if (output !== COMPLETE) {
     throw new Error(

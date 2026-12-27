@@ -593,6 +593,11 @@ describe("bootstrapOmeka", () => {
       ctx.messages.some((m) => /^Converted the database/.test(m.message)),
     );
     assert.ok(!ctx.messages.some((m) => /Resetting/.test(m.message)));
+    // Opening its URL later must not convert the old database again.
+    assert.equal(
+      ctx.raw.FS.analyzePath(`${OMEKA_ROOT}/playground-convert.php`).exists,
+      false,
+    );
     // before Omeka opens the database for the first time
     const uris = ctx.raw.runs.map((r) => r.relativeUri);
     assert.ok(
