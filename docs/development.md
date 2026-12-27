@@ -203,13 +203,13 @@ checked first, before the command reaches `exec()`.
 Omeka S runs its own MySQL code against a SQLite file, through the library
 [mysql-shim](https://github.com/erseco/mysql-shim) and its Doctrine DBAL 2.13
 driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md);
-measurements and known limits in
-[ADR-0037](architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md)).
+[measurements](performance.md)).
 
 ### Runtime
 
 - `database.ini` has `driverClass`, `path`
-  (`/persist/mutable/db/omeka.mysql.sqlite`) and the `journal_mode = WAL` pragma.
+  (`/persist/mutable/db/omeka.mysql.sqlite`) and two pragmas: the write-ahead log, and
+  `optimize`, which keeps the statistics that SQLite needs to choose an index.
 - `/internal/shared/preload/mysql-shim.php` makes php-wasm load the library's
   autoloader before every web and CLI script.
 - `config/local.config.php` replaces the service `Omeka\Environment`, because

@@ -63,6 +63,7 @@ const DATABASE_INI = [
   'driverClass = "MysqlShim\\Doctrine\\Dbal2\\Driver"',
   `path = "${PLAYGROUND_DB_PATH}"`,
   'driverOptions.pragmas.0 = "journal_mode = WAL"',
+  'driverOptions.pragmas.1 = "optimize = 0x10002"',
   "",
 ].join("\n");
 
