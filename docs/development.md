@@ -255,20 +255,20 @@ node --test tests/database.test.mjs tests/fetch-mysql-shim.test.mjs
 npx playwright test tests/e2e/database.spec.mjs tests/e2e/legacy-database.spec.mjs
 ```
 
-`tests/e2e/mysql-shim-candidate.spec.mjs` checks that Omeka runs on the library
-that the bundle was built with. With `MYSQL_SHIM_REF` it also tests what that
-commit changes, before its release:
+`tests/e2e/mysql-shim.spec.mjs` checks that Omeka runs on the library that the
+bundle was built with, and compares statements, and items in several languages,
+with the answers of MySQL 8.4. To try a commit of mysql-shim before its release:
 
 ```bash
 export MYSQL_SHIM_REF=<full commit SHA>
 make bundle
-npx playwright test --browser=all tests/e2e/mysql-shim-candidate.spec.mjs
+npx playwright test --browser=all tests/e2e/mysql-shim.spec.mjs \
+  tests/e2e/database.spec.mjs tests/e2e/legacy-database.spec.mjs
 ```
 
-In CI, the job `mysql-shim-candidate` does it on pull requests. Its commit is
-the `MYSQL_SHIM_REF` of that job in `.github/workflows/ci.yml`; the pin of the
-published bundles does not change. After a release, move `MYSQL_SHIM_PINNED_REF`
-to it and remove the `test.skip` of the spec, so that the `e2e` job runs all of it.
+In CI, the job `e2e-database` runs these three files in Chromium, Firefox and
+WebKit with the pinned library. Its `MYSQL_SHIM_REF` does the same as above in a
+pull request; the published bundles always have the pinned commit.
 
 ## Exclusive scope ownership
 

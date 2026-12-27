@@ -91,16 +91,14 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # The database tests with a version of mysql-shim that is not released yet, in
-  # the three browser engines. Nothing here is deployed: the bundles that Pages
-  # publishes, and the e2e job above, keep the pin of scripts/fetch-mysql-shim.sh.
-  mysql-shim-candidate:
-    if: github.event_name == 'pull_request'
+  # The database tests in the three browser engines, with the mysql-shim that
+  # the published bundles have. To try one that is not released, set
+  # MYSQL_SHIM_REF to its full commit: only this job changes.
+  e2e-database:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # Test only. This line chooses the candidate: a full commit of erseco/mysql-shim.
-      MYSQL_SHIM_REF: aa5330a16b323a0a8f87baa8ccfd9d6badbeae01
+      MYSQL_SHIM_REF: ""
     steps:
       - uses: actions/checkout@v7
 
@@ -115,13 +113,13 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps
 
-      - name: Build the bundle with the candidate
+      - name: Build the bundle
         run: make bundle
 
       - name: Run the database tests
         run: >-
           npx playwright test --browser=all
-          tests/e2e/mysql-shim-candidate.spec.mjs
+          tests/e2e/mysql-shim.spec.mjs
           tests/e2e/database.spec.mjs
           tests/e2e/legacy-database.spec.mjs
 
@@ -129,6 +127,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: mysql-shim-candidate-results
+          name: e2e-database-results
           path: test-results/
           retention-days: 7

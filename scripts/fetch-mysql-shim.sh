@@ -12,7 +12,7 @@
 #   <target>/autoload.php  <target>/src/  <target>/translator/  <target>/README.txt
 #
 # This script adds <target>/SOURCE.json: the commit, and a checksum of the PHP
-# files. tests/e2e/mysql-shim-candidate.spec.mjs compares it with what runs.
+# files. tests/e2e/mysql-shim.spec.mjs compares it with what runs.
 #
 # Usage: scripts/fetch-mysql-shim.sh <target directory>
 #
@@ -29,8 +29,8 @@ set -eu
 #
 # Always name a commit of that repository's main branch: one that is on no
 # branch, as after a squash merge, is not guaranteed to stay downloadable.
-# v0.1.1
-MYSQL_SHIM_PINNED_REF="17a21589f38cbb1e24b4222bf428e2113c874eb8"
+# v0.2.0
+MYSQL_SHIM_PINNED_REF="aa5330a16b323a0a8f87baa8ccfd9d6badbeae01"
 MYSQL_SHIM_REPOSITORY="erseco/mysql-shim"
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
