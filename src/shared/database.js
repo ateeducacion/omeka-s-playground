@@ -5,8 +5,8 @@
 // The name ends in ".sqlite": fs-persistence skips the rollback journal next
 // to the file by that suffix.
 export const PLAYGROUND_DB_PATH = "/persist/mutable/db/omeka.mysql.sqlite";
-// Database of the native SQLite platform used before ADR-0038. Finding it in a
-// restored scope means that the site cannot be opened any more.
+// Database of a site saved before ADR-0038, on the native SQLite platform.
+// src/runtime/legacy-database.js converts it and never changes this file.
 export const LEGACY_DB_PATH = "/persist/mutable/db/omeka.sqlite";
 
 // Where scripts/build-omeka-bundle.sh puts the library inside the core bundle.
