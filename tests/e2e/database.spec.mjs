@@ -7,7 +7,6 @@ import { expect, test } from "@playwright/test";
 
 test.describe.configure({ timeout: 300_000 });
 
-const LEGACY_DB = "/persist/mutable/db/omeka.sqlite";
 const DB = "/persist/mutable/db/omeka.mysql.sqlite";
 // A title made of words no seeded item uses.
 const ITEM_TITLE = "Zanzibar lighthouse survey";
@@ -165,62 +164,4 @@ test("installs Omeka on its MySQL code, creates and finds an item, and keeps it 
   await expect(
     remoteFrame(page).getByRole("link", { name: SEEDED_TITLE, exact: true }),
   ).toHaveCount(1);
-});
-
-test("a site saved on the native SQLite platform starts clean", async ({
-  page,
-  context,
-}) => {
-  await page.goto("/");
-  await expectInstalledDashboard(page);
-  const scope = (await page.locator("#site-frame").getAttribute("src")).match(
-    /scope=([^&]+)/,
-  )[1];
-  await createItem(page, ITEM_TITLE);
-  await expect.poll(() => journaledDatabases(page)).toEqual([DB]);
-  await page.waitForTimeout(2500);
-  // One tab owns a scope at a time.
-  await page.close();
-
-  // Give the saved database the name it had before ADR-0038.
-  const other = await context.newPage();
-  await other.goto("/playground.config.json");
-  await other.evaluate(
-    async ({ name, from, to }) => {
-      const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(name);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      await new Promise((resolve, reject) => {
-        const transaction = db.transaction("ops", "readwrite");
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error);
-        const cursor = transaction.objectStore("ops").openCursor();
-        cursor.onsuccess = () => {
-          const entry = cursor.result;
-          if (!entry) return;
-          if (entry.value.path === from) {
-            entry.update({ ...entry.value, path: to });
-          }
-          entry.continue();
-        };
-      });
-      db.close();
-    },
-    { name: `omeka-fs-journal:${scope}`, from: DB, to: LEGACY_DB },
-  );
-
-  await other.goto(`/?scope=${scope}`);
-  await expectInstalledDashboard(other);
-  const log = other.locator("#log-panel");
-  await expect(log).toContainText("earlier database format");
-  await expect(log).toContainText('Created site "Omeka S Playground Site"');
-  await open(other, "/admin/item");
-  const items = remoteFrame(other).locator("#content");
-  await expect(
-    items.getByRole("link", { name: SEEDED_TITLE, exact: true }),
-  ).toHaveCount(1);
-  await expect(items).not.toContainText(ITEM_TITLE);
-  await expect.poll(() => journaledDatabases(other)).toEqual([DB]);
 });
