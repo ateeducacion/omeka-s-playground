@@ -8,6 +8,7 @@
 //   --pages=30      times that each page is requested
 //   --times=10      times that each operation runs
 //   --items=1000    items that the site gets first; a list runs every size
+//   --skip=<regexp> pages and operations to leave out
 //   --browser=chromium|firefox|webkit
 //   --out=<file>    the raw numbers in JSON
 //
@@ -27,6 +28,7 @@ const { values: options, positionals } = parseArgs({
     pages: { type: "string", default: "30" },
     times: { type: "string", default: "10" },
     items: { type: "string", default: "1000" },
+    skip: { type: "string", default: "^$" },
     browser: { type: "string", default: "chromium" },
     out: { type: "string" },
   },
@@ -69,6 +71,10 @@ const OPERATIONS = [
   "vocabulary import",
   "schema change",
 ];
+
+const wanted = (name) => !new RegExp(options.skip, "u").test(name);
+const pages = PAGES.filter(wanted);
+const operations = OPERATIONS.filter(wanted);
 
 function record(measure, label, ...ms) {
   results.measures[measure] ??= {};
@@ -202,17 +208,17 @@ async function requests(size) {
   const name = (text) => `${text} (${size} items)`;
   for (const { label } of playgrounds) {
     record(name("seed"), label, (await run(label, "seed", 1)).total);
-    for (const path of PAGES) await sites.get(label).request(path);
+    for (const path of pages) await sites.get(label).request(path);
   }
   for (let round = 0; round < Number(options.pages); round += 1) {
     for (const { label } of turn(round)) {
-      for (const path of PAGES) {
+      for (const path of pages) {
         const { ms } = await sites.get(label).request(path);
         record(name(path), label, ms);
       }
     }
   }
-  for (const [i, op] of OPERATIONS.entries()) {
+  for (const [i, op] of operations.entries()) {
     for (const { label } of turn(i)) {
       // The first run loads classes and fills caches.
       const { ms, answer, peak, statements } = await run(
