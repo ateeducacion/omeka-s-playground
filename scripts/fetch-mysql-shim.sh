@@ -11,6 +11,9 @@
 #
 #   <target>/autoload.php  <target>/src/  <target>/translator/  <target>/README.txt
 #
+# This script adds <target>/SOURCE.json: the commit, and a checksum of the PHP
+# files. tests/e2e/mysql-shim-candidate.spec.mjs compares it with what runs.
+#
 # Usage: scripts/fetch-mysql-shim.sh <target directory>
 #
 # Environment:
@@ -47,6 +50,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 if [ -n "${MYSQL_SHIM_DIR:-}" ]; then
   LIBRARY_DIR=$MYSQL_SHIM_DIR
+  REF=local
   echo "mysql-shim: using the local library at $LIBRARY_DIR" >&2
 else
   # Only a full commit id is accepted: a branch or tag could move under us.
@@ -118,5 +122,9 @@ for required in autoload.php src/Doctrine/Dbal2/Driver.php translator/load.php; 
     exit 1
   fi
 done
+
+# One checksum for all: of the list "<sha256>  ./<path>" in the order of the paths.
+CHECKSUM=$(cd "$TARGET" && find . -type f -name '*.php' | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1)
+printf '{"repository":"%s","ref":"%s","sha256":"%s"}\n' "$MYSQL_SHIM_REPOSITORY" "$REF" "$CHECKSUM" > "$TARGET/SOURCE.json"
 
 echo "mysql-shim: installed into $TARGET" >&2

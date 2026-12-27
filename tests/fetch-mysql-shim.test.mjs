@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -58,6 +59,16 @@ function fakeLibrary(dir, { buildDist = BUILD_DIST } = {}) {
     chmodSync(join(dir, "bin", "build-dist.sh"), 0o755);
   }
   return dir;
+}
+
+// The checksum of SOURCE.json, computed apart from the script.
+function checksum(target, paths) {
+  const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+  return sha256(
+    paths
+      .map((path) => `${sha256(readFileSync(join(target, path)))}  ./${path}\n`)
+      .join(""),
+  );
 }
 
 function run(args, env = {}) {
@@ -122,6 +133,19 @@ describe("fetch-mysql-shim.sh", () => {
     assert.equal(
       readFileSync(join(target, "php-binary.txt"), "utf8"),
       "/opt/php/bin/php\n",
+    );
+    // A local copy names no commit. The checksum covers only the PHP files.
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(target, "SOURCE.json"), "utf8")),
+      {
+        repository: "erseco/mysql-shim",
+        ref: "local",
+        sha256: checksum(target, [
+          "autoload.php",
+          "src/Doctrine/Dbal2/Driver.php",
+          "translator/load.php",
+        ]),
+      },
     );
     // The translator download is published for the next run; nothing else is
     // left behind, and no source tarball was fetched.
@@ -258,6 +282,10 @@ describe("fetch-mysql-shim.sh", () => {
     assert.equal(
       readFileSync(join(target, "autoload.php"), "utf8"),
       "from-tarball",
+    );
+    assert.equal(
+      JSON.parse(readFileSync(join(target, "SOURCE.json"), "utf8")).ref,
+      REF,
     );
     assert.deepEqual(readdirSync(cache).sort(), [
       `${REF}.tar.gz`,
