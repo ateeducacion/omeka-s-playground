@@ -844,6 +844,11 @@ describe("shell runtime configuration", () => {
     assert.equal(target.searchParams.get("php"), "8.2");
     assert.equal(target.searchParams.get("omeka"), "4.1.1");
     assert.equal(env.window.sessionStorage.getItem(STATE_KEY), null);
+    // Not the source of any blueprint: the next load starts a clean site.
+    assert.equal(
+      env.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
+      "",
+    );
   });
 
   it("restarts only PHP for an OPcache toggle, flushing the journal first", async (t) => {

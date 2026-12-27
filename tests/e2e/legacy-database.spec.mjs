@@ -26,11 +26,11 @@ const legacyDatabase = gunzipSync(
   readFileSync(repoPath("tests/e2e/fixtures/native-sqlite-site.sqlite.gz")),
 );
 
-// Save the database as the journal of a scope that no tab has open.
-async function saveLegacySite(page, scope, database) {
+// Save files as the journal of a scope that no tab has open.
+async function saveSite(page, scope, files) {
   await page.goto("/playground.config.json");
   await page.evaluate(
-    async ({ scope, path, base64 }) => {
+    async ({ scope, files }) => {
       const db = await new Promise((resolve, reject) => {
         const request = indexedDB.open(`omeka-fs-journal:${scope}`, 1);
         request.onupgradeneeded = () =>
@@ -43,23 +43,31 @@ async function saveLegacySite(page, scope, database) {
         transaction.oncomplete = resolve;
         transaction.onerror = () => reject(transaction.error);
         const ops = transaction.objectStore("ops");
-        for (const directory of ["/persist/mutable", "/persist/mutable/db"]) {
+        for (const path of [
+          "/persist/mutable",
+          "/persist/mutable/config",
+          "/persist/mutable/db",
+        ]) {
+          ops.add({ operation: "CREATE", path, nodeType: "directory" });
+        }
+        for (const [path, base64] of files) {
           ops.add({
-            operation: "CREATE",
-            path: directory,
-            nodeType: "directory",
+            operation: "WRITE",
+            path,
+            nodeType: "file",
+            data: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
           });
         }
-        ops.add({
-          operation: "WRITE",
-          path,
-          nodeType: "file",
-          data: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
-        });
       });
       db.close();
     },
-    { scope, path: LEGACY_DB, base64: database.toString("base64") },
+    {
+      scope,
+      files: Object.entries(files).map(([path, data]) => [
+        path,
+        Buffer.from(data).toString("base64"),
+      ]),
+    },
   );
 }
 
@@ -99,7 +107,7 @@ test("a site saved on the native SQLite platform is converted, and its old datab
   page,
   baseURL,
 }) => {
-  await saveLegacySite(page, "legacy-site", legacyDatabase);
+  await saveSite(page, "legacy-site", { [LEGACY_DB]: legacyDatabase });
   const legacyChecksum = (await savedDatabases(page, "legacy-site"))[LEGACY_DB];
 
   // A link of the time when there were two modes: the parameter does nothing.
@@ -147,7 +155,7 @@ test("a saved site that cannot be converted stays as it is until the user resets
 }) => {
   const damaged = Buffer.from(legacyDatabase);
   damaged.fill(7, 20_000, 90_000);
-  await saveLegacySite(page, "damaged-site", damaged);
+  await saveSite(page, "damaged-site", { [LEGACY_DB]: damaged });
   const before = await savedDatabases(page, "damaged-site");
 
   const log = page.locator("#log-panel");
@@ -170,4 +178,24 @@ test("a saved site that cannot be converted stays as it is until the user resets
   await reset.click();
   await expect(log).toContainText("Bootstrap complete");
   await expect(remoteFrame(page).locator("h1")).toHaveText("Admin dashboard");
+});
+
+test("a saved site of another Omeka version is not touched", async ({
+  page,
+}) => {
+  await saveSite(page, "other-version", {
+    [DB]: "a database",
+    "/persist/mutable/config/playground-state.json": JSON.stringify({
+      manifest: { runtimeId: "php83-omeka421" },
+    }),
+  });
+  const before = await savedDatabases(page, "other-version");
+  await page.goto("/?scope=other-version&omeka=4.3.0");
+  await expect(remoteFrame(page).locator("body")).toContainText(
+    "a site made with Omeka S 4.2.1, and this address asks for 4.3.0",
+  );
+  await expect(page.locator("#log-panel")).toContainText(
+    "Failed to capture PHP info",
+  );
+  expect(await savedDatabases(page, "other-version")).toEqual(before);
 });

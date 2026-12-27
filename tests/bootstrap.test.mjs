@@ -711,36 +711,35 @@ describe("bootstrapOmeka", () => {
     "/persist/runtime/content-seeded.json": "{}",
   });
 
-  it("starts a new site for another PHP or Omeka version", async () => {
-    for (const runtimeId of ["php84-omeka421", "php83-omeka411"]) {
-      const ctx = setup({ files: savedSite(runtimeId) });
-      await runBootstrap(ctx);
-      for (const path of Object.keys(savedSite(runtimeId))) {
-        assert.equal(ctx.raw.FS.analyzePath(path).exists, false, path);
-      }
-      assert.equal(
-        ctx.messages[0].message,
-        "Resetting persisted runtime state.",
-      );
+  it("does not touch the site of another Omeka version", async () => {
+    const files = savedSite("php83-omeka411");
+    const ctx = setup({ files });
+    await assert.rejects(
+      runBootstrap(ctx),
+      /made with Omeka S 4\.1\.1, and this address asks for 4\.2\.1.*"omeka=4\.1\.1".*"Reset Playground"/su,
+    );
+    for (const [path, data] of Object.entries(files)) {
+      assert.equal(readText(ctx.raw, path), data, path);
     }
+    assert.equal(ctx.raw.runs.length, 0);
+
+    // The user asked for a new one.
+    await runBootstrap(ctx, { clean: true });
+    assert.equal(ctx.raw.FS.analyzePath(PLAYGROUND_DB_PATH).exists, false);
   });
 
-  it("keeps the site when the playground is deployed again", async () => {
-    // the same version, and one that the playground does not have any more
-    for (const runtimeId of ["php83-omeka421", "php83-omeka999"]) {
+  it("keeps the site with another PHP version and when the playground is deployed again", async () => {
+    // the last one is a version that the playground does not have any more
+    for (const runtimeId of [
+      "php83-omeka421",
+      "php84-omeka421",
+      "php83-omeka999",
+    ]) {
       const ctx = setup({ files: savedSite(runtimeId) });
       await runBootstrap(ctx);
       assert.equal(readText(ctx.raw, PLAYGROUND_DB_PATH), "db");
       assert.ok(!ctx.messages.some((m) => /Resetting/.test(m.message)));
     }
-  });
-
-  it("keeps the site of another version when resetOnVersionMismatch is off", async () => {
-    const ctx = setup({ files: savedSite("php83-omeka411") });
-    await runBootstrap(ctx, {
-      config: { ...config, resetOnVersionMismatch: false },
-    });
-    assert.equal(readText(ctx.raw, PLAYGROUND_DB_PATH), "db");
   });
 
   it("prefetches URL media into the blueprint cache and warns on failures", async (t) => {

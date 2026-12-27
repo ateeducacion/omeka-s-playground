@@ -736,8 +736,10 @@ async function applyConfigAndReset() {
   }
   url.searchParams.delete("phpVersion");
   url.searchParams.delete("omekaVersion");
-  // Clear any saved session state so the new version boots fresh.
+  // Clear any saved session state so the new version boots fresh, and forget
+  // where the saved site came from: main() then starts a clean one.
   clearScopeSession(scopeId);
+  window.sessionStorage.setItem(`blueprint-source:${scopeId}`, "");
   window.location.href = url.toString();
 }
 

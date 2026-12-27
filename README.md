@@ -67,14 +67,15 @@ A site belongs to the browser tab that made it. The database, uploads and add-on
 
 | What happens | The saved site |
 |---|---|
-| Reload, or a new version of the playground is deployed | Kept |
+| Reload, another PHP version in the address, or a new version of the playground is deployed | Kept |
 | It was made before the change to MySQL code ([ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md)) | Converted when its tab is opened again. If that is not possible, the page says why, changes nothing, and "Reset Playground" starts a new site |
-| Another blueprint, or another PHP or Omeka S version, in the same tab | Replaced by a new site |
+| Another Omeka S version in the address | Kept and not opened: the page says which version it needs |
+| Another blueprint in the same tab, or "Apply & Reset" in the panel | Replaced by a new site |
 | "Reset Playground" | Replaced by a new, empty site |
 
 ### PHP version selection
 
-The settings panel (⚙️ icon) lets you switch between PHP 8.1, 8.2, 8.3 (default), 8.4, and 8.5. Changing PHP version resets the playground to a clean install.
+The settings panel (⚙️ icon) lets you switch between PHP 8.1, 8.2, 8.3 (default), 8.4, and 8.5. Changing it there resets the playground to a clean install.
 
 #### OPcache
 

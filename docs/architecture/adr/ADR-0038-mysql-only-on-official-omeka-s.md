@@ -47,6 +47,8 @@ database of every site made before it, with only a line in the log.
 - mysql-shim is pinned to the commit of a release. `SOURCE.json` in the bundle
   has the commit and a checksum, and a browser test compares them with the
   classes that PHP loaded.
+  Since 0.2.0 it is GPL-2.0-or-later, like the WordPress translator that it
+  includes; this repository and Omeka S are GPL-3.0.
 - No saved site is deleted without a choice of the user:
   - A new build of the playground keeps the saved site. If it no longer has the
     Omeka version of the site, Omeka's own page offers to update the database.
@@ -57,8 +59,11 @@ database of every site made before it, with only a line in the log.
     file stays.
   - If the conversion fails, the boot stops, says why, and leaves "Reset
     Playground" to the user.
-  - Another blueprint, or another Omeka S or PHP version chosen by the user, still
-    starts a new site, as before.
+  - A site of another Omeka S version than the one in the address is not opened,
+    and the page says which one it needs. Before, it was deleted. The option
+    `resetOnVersionMismatch` is gone.
+  - Another blueprint in the same tab, "Apply & Reset" and "Reset Playground"
+    still start a new site, as before.
 
 ## Consequences
 

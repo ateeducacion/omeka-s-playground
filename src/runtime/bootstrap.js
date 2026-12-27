@@ -1920,18 +1920,20 @@ export async function bootstrapOmeka({
   publish,
   runtimeId,
 }) {
-  // Another Omeka S or PHP version is a choice of the user and starts a new
-  // site. A new build of the playground is not: it keeps the saved one, also
-  // when it no longer has the version that the site was made with.
-  const savedRuntimeId = (await readJson(php, PLAYGROUND_CONFIG_PATH))?.manifest
-    ?.runtimeId;
-  const versionChanged =
-    config.resetOnVersionMismatch &&
-    savedRuntimeId !== runtimeId &&
-    parseRuntimeId(savedRuntimeId) !== null;
-  if (clean || versionChanged) {
+  if (clean) {
     publish("Resetting persisted runtime state.", 0.16);
     await resetPersistedState(php);
+  } else {
+    // Only the user deletes a site. A version that this playground does not
+    // have any more is null here: Omeka itself offers to update that database.
+    const saved = parseRuntimeId(
+      (await readJson(php, PLAYGROUND_CONFIG_PATH))?.manifest?.runtimeId,
+    );
+    if (saved && saved.omekaVersion !== omekaVersion) {
+      throw new Error(
+        `This tab holds a site made with Omeka S ${saved.omekaVersion}, and this address asks for ${omekaVersion}. Nothing in it was changed or deleted. To open it, put "omeka=${saved.omekaVersion}" in the address. To start a new site instead, use "Reset Playground" in the side panel.`,
+      );
+    }
   }
 
   const { effectiveConfig, manifest, manifestState, normalizedBlueprint } =
