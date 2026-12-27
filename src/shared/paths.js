@@ -1,5 +1,3 @@
-import { dbModeSourceKeySuffix } from "./db-mode.js";
-
 /**
  * Resolve a path relative to the project root. In the bundled worker,
  * __APP_ROOT__ (injected by esbuild) provides the root. Outside the
@@ -39,7 +37,7 @@ export function resolveRemoteUrl(
   scopeId,
   runtimeId,
   path = "/",
-  { opcache, db } = {},
+  { opcache } = {},
 ) {
   const url = new URL("./remote.html", window.location.href);
   url.searchParams.set("scope", scopeId);
@@ -48,10 +46,6 @@ export function resolveRemoteUrl(
   if (opcache) {
     // OPcache flag (ADR-0031, ADR-0035), consumed by the PHP worker.
     url.searchParams.set("opcache", opcache);
-  }
-  if (db) {
-    // Database mode (ADR-0037), consumed by the PHP worker; null by default.
-    url.searchParams.set("db", db);
   }
   return url;
 }
@@ -161,16 +155,8 @@ function djb2(value) {
 // source => different key => clean boot; the same source => same key => keep the
 // persisted data. Keyed by the source (URL value / inline param), not the
 // resolved object, so it stays stable across reloads.
-//
-// The database mode (?db=, ADR-0037) is part of that identity: the two modes
-// keep separate databases, so switching mode must install fresh as well. The
-// default mode adds nothing, which keeps the keys of existing sessions valid.
 export function blueprintSourceKey(href = window.location.href) {
   const params = new URL(href).searchParams;
-  return `${blueprintKey(params)}${dbModeSourceKeySuffix(params.get("db"))}`;
-}
-
-function blueprintKey(params) {
   const url = params.get("blueprint-url");
   if (url) {
     return `url:${url}`;

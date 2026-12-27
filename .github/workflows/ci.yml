@@ -90,3 +90,43 @@ jobs:
           name: e2e-results
           path: test-results/
           retention-days: 7
+
+  # The database tests in the three browser engines, with the mysql-shim that
+  # the published bundles have. To try one that is not released, set
+  # MYSQL_SHIM_REF to its full commit: only this job changes.
+  e2e-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MYSQL_SHIM_REF: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps
+
+      - name: Build the bundle
+        run: make bundle
+
+      - name: Run the database tests
+        run: >-
+          npx playwright test --browser=all
+          tests/e2e/mysql-shim.spec.mjs
+          tests/e2e/database.spec.mjs
+          tests/e2e/legacy-database.spec.mjs
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-database-results
+          path: test-results/
+          retention-days: 7

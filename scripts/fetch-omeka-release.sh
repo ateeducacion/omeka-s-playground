@@ -38,10 +38,12 @@ if [ ! -f "$ARCHIVE_PATH" ]; then
 fi
 
 if [ ! -d "$EXTRACT_DIR" ]; then
-  rm -rf "$EXTRACT_DIR"
-  mkdir -p "$EXTRACT_DIR"
+  # Extract next to it and rename: an interrupted run never looks complete.
+  rm -rf "$EXTRACT_DIR.part"
+  mkdir -p "$EXTRACT_DIR.part"
   echo "Extracting $ARCHIVE_PATH" >&2
-  unzip -q "$ARCHIVE_PATH" -d "$EXTRACT_DIR"
+  unzip -q "$ARCHIVE_PATH" -d "$EXTRACT_DIR.part"
+  mv "$EXTRACT_DIR.part" "$EXTRACT_DIR"
 fi
 
 # Release archives contain a single top-level directory (e.g. "omeka-s").

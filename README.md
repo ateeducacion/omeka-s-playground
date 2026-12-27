@@ -49,37 +49,50 @@ index.html          Shell UI (toolbar, address bar, log panel)
        ├─ sw.js     Intercepts requests → routes to PHP worker
        └─ php-worker.js (bundled via esbuild)
             └─ @php-wasm/web (WebAssembly, PHP 8.1–8.5)
-                 ├─ Omeka core in writable MEMFS  (extracted from ZIP bundle)
-                 └─ In-memory state                (SQLite + config + files in MEMFS)
+                 ├─ Omeka core in writable MEMFS  (extracted from the tar.zst bundle)
+                 └─ Site data in MEMFS             (SQLite + config + files, saved for the tab in IndexedDB)
 ```
 
 1. The shell boots a scoped runtime host inside an iframe.
 2. The Service Worker intercepts all requests under `/playground/<scope>/<runtime>/…`.
-3. The PHP worker extracts the Omeka ZIP bundle into writable MEMFS.
-4. Omeka runs against an in-memory SQLite database — fully ephemeral, no persistence.
+3. The PHP worker extracts the Omeka bundle into writable MEMFS.
+4. Omeka runs its MySQL code on a SQLite file; the site is saved for the tab that made it.
 5. If the PHP runtime crashes (WASM OOM / file descriptor exhaustion), the worker snapshots the DB and addon files, boots a fresh runtime, and restores state automatically.
 
 **Default credentials:** `admin@example.com` / `password` (configurable in [`playground.config.json`](playground.config.json)).
 
-### No persistence by design
+### Where a site is kept
 
-All state lives in memory (Emscripten MEMFS). Closing the tab destroys everything. This is intentional — the playground is meant for exploration, demos, and testing, not for storing data.
+A site belongs to the browser tab that made it. The database, uploads and add-ons are saved in IndexedDB, so they are still there after a reload, or when the browser restores the tab. A new tab starts a new site, and nothing leaves the browser. The playground is for demos and tests, not for storing data: there is no way to open a site in another browser, and clearing the browser's data deletes it.
+
+| What happens | The saved site |
+|---|---|
+| Reload, another PHP version in the address, or a new version of the playground is deployed | Kept |
+| It was made before the change to MySQL code ([ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md)) | Converted when its tab is opened again. If that is not possible, the page says why, changes nothing, and "Reset Playground" starts a new site |
+| Another Omeka S version in the address | Kept and not opened: the page says which version it needs |
+| Another blueprint in the same tab, or "Apply & Reset" in the panel | Replaced by a new site |
+| "Reset Playground" | Replaced by a new, empty site |
 
 ### PHP version selection
 
-The settings panel (⚙️ icon) lets you switch between PHP 8.1, 8.2, 8.3 (default), 8.4, and 8.5. Changing PHP version resets the playground to a clean install.
+The settings panel (⚙️ icon) lets you switch between PHP 8.1, 8.2, 8.3 (default), 8.4, and 8.5. Changing it there resets the playground to a clean install.
 
 #### OPcache
 
 OPcache's file cache is on by default (`"opcache": true` in `playground.config.json`, [ADR-0035](docs/architecture/adr/ADR-0035-opcache-on-by-default.md)). On PHP 8.1–8.4 php-src only starts it for whitelisted SAPI names and php-wasm reports `wasm`, so the runtime reports a whitelisted name (`uwsgi`) instead. Add `?opcache=0` to the playground URL to turn it off, or `?opcache=1` to force it on when a deployment sets `"opcache": false`. The "OPcache file cache" checkbox in the info panel's Configuration section does the same and only restarts the PHP runtime (same scope, data kept) instead of resetting the site; it first waits for the `/persist` journal flush so no recent write is lost. Nothing is persisted. phpinfo keeps showing the SAPI's pretty name; the "Opcode Caching: Up and Running" row is what tells you the cache is live. PHP 8.5 runs the cache regardless; rewritten PHP files are revalidated by mtime on every version. See [ADR-0030](docs/architecture/adr/ADR-0030-opcache-file-cache-timestamp-validation.md) and [ADR-0031](docs/architecture/adr/ADR-0031-experimental-opcache-via-sapi-name.md).
 
-### Experimental MySQL dialect (`?db=mysql`)
+### Database
 
-By default Omeka S runs on the fork's native SQLite platform. Add `?db=mysql` to the playground URL to run it on its upstream MySQL code path instead: Omeka keeps its MySQL driver and SQL, and a small PHP library answers on a SQLite file ([ADR-0037](docs/architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md)). There is still no database server. Useful for trying modules that only ship MySQL SQL.
+There is no database server. Omeka S runs its own MySQL code, and a small PHP library, [mysql-shim](https://github.com/erseco/mysql-shim), runs it on a SQLite file ([ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md)). Modules send the same SQL as on a MySQL server.
 
-- The two modes keep separate databases. Switching modes starts a clean, freshly installed site, like loading a different blueprint; data is not carried over.
-- It is not MySQL: one connection (locks are always granted), case-insensitive comparison for ASCII only and never accent-insensitive, `VARCHAR` lengths not enforced, full-text search by word and prefix without relevance ranking or stop words, SQLite number semantics, and no spatial functions (the Mapping module needs them).
-- `?db=sqlite`, no flag, or an unknown value use the default mode.
+It is not MySQL. What a site can notice, with mysql-shim 0.2.0:
+
+- Searches by a part of a text, and lists sorted by a text, ignore the case and the accents, as in MySQL. "Is exactly", `=` in a module's SQL and unique values ignore only the case of the letters without accents: `Jose` is not `José`.
+- Full-text search finds whole words and the start of words. It has no relevance order, stop words or minimum length.
+- `VARCHAR` lengths and the range of numbers are not enforced, and there is one connection, so nothing ever waits for a lock.
+- Geometries can be stored and read back, but there are no other spatial functions and no spatial indexes: see the Mapping module in [ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md).
+
+The library lists [every known difference](https://github.com/erseco/mysql-shim/blob/v0.2.0/README.md#known-differences-from-mysql).
 
 ### Make targets
 
@@ -87,7 +100,7 @@ By default Omeka S runs on the fork's native SQLite platform. Add `?db=mysql` to
 |---------|-------------|
 | `make up` | Install deps, build the Omeka bundle, and serve locally |
 | `make prepare` | Install npm deps, vendor browser assets, and bundle the PHP worker |
-| `make bundle` | Fetch Omeka, run Composer, build the ZIP bundle and manifest |
+| `make bundle` | Fetch Omeka, run Composer if needed, build the tar.zst bundle and manifest |
 | `make serve` | Start the local dev server on port 8080, including the addon download proxy |
 | `make test` | Run unit tests |
 | `make lint` | Check code with Biome |
@@ -159,12 +172,13 @@ See [blueprint.json](docs/blueprint-json.md) for every field and the [shared sch
 | Technology | Role |
 |-----------|------|
 | [@php-wasm/web](https://github.com/WordPress/wordpress-playground) | PHP 8.1–8.5 compiled to WebAssembly (WordPress Playground runtime) |
-| [Omeka S](https://omeka.org/s/) (SQLite branch) | The digital collections platform being served |
+| [Omeka S](https://omeka.org/s/) | The digital collections platform being served |
+| [mysql-shim](https://github.com/erseco/mysql-shim) | Runs Omeka's MySQL statements on SQLite |
 | [Service Workers](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) | Intercept HTTP requests and route them to the WASM runtime |
 | [esbuild](https://esbuild.github.io/) | Bundles the PHP worker and @php-wasm dependencies |
 | [fflate](https://github.com/101arrowz/fflate) | ZIP extraction for the Omeka core bundle |
 
-Each Omeka version is built from its SQLite branch of [ateeducacion/omeka-s](https://github.com/ateeducacion/omeka-s): `feature/experimental-sqlite-support-4.3`, `-4.2` and `-4.1`, and develop from `feature/experimental-sqlite-support` (see `src/shared/omeka-versions.js`).
+Omeka S 4.1.1, 4.2.1 and 4.3.0 are built from the official release ZIPs, and develop from the `develop` branch of [omeka/omeka-s](https://github.com/omeka/omeka-s) (see `src/shared/omeka-versions.js`).
 
 ---
 
@@ -174,8 +188,8 @@ Each Omeka version is built from its SQLite branch of [ateeducacion/omeka-s](htt
 - `omeka.org` slug resolution depends on the current HTML download links on omeka.org.
 - Remote ZIP downloads need a proxy endpoint when the upstream host does not expose CORS headers.
 - PHP outbound HTTP is limited by the configured `outboundHttp.allowedHosts` and `allowedMethods`.
-- Browser compatibility is focused on Chromium; Firefox and Safari may need additional validation.
-- All state is ephemeral — closing the tab destroys everything.
+- CI runs all browser tests in Chromium, and the database tests in Firefox and WebKit too. Safari itself is not tested.
+- A site lives only in the tab that made it: see [Where a site is kept](#where-a-site-is-kept).
 
 ---
 

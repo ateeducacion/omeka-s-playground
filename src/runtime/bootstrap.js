@@ -6,22 +6,18 @@ import {
 import {
   buildDatabaseIni,
   buildMysqlShimPreload,
-  DB_MODE_MYSQL,
-  DEFAULT_DB_MODE,
-  dbPathForMode,
-  foreignDbPathForMode,
   MYSQL_SHIM_AUTOLOAD_PATH,
   MYSQL_SHIM_PRELOAD_PATH,
   PHP_PRELOAD_DIR,
-  resolveDbMode,
-  SQLITE_DB_PATH,
-} from "../shared/db-mode.js";
+} from "../shared/database.js";
+import { parseRuntimeId } from "../shared/omeka-versions.js";
 import {
   materializeBlueprintAddons,
   materializeBlueprintFiles,
   materializeBlueprintSources,
   mountPersistedAddons,
 } from "./addons.js";
+import { convertLegacyDatabase } from "./legacy-database.js";
 import { buildManifestState, fetchManifest } from "./manifest.js";
 import { resolveProxyUrl } from "./networking.js";
 import { mountReadonlyCore } from "./vfs.js";
@@ -29,9 +25,6 @@ import { mountReadonlyCore } from "./vfs.js";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-// Database of the default mode. The experimental MySQL-dialect mode keeps its
-// own file; resolve the active one with dbPathForMode(). See ADR-0037.
-export const PLAYGROUND_DB_PATH = SQLITE_DB_PATH;
 export const PLAYGROUND_CONFIG_PATH =
   "/persist/mutable/config/playground-state.json";
 export const PLAYGROUND_PREPEND_PATH =
@@ -41,10 +34,9 @@ export const OMEKA_FILES_PATH = "/persist/mutable/files";
 export const PLAYGROUND_BLUEPRINT_MEDIA_PATH =
   "/persist/runtime/blueprint-media";
 // Marker recording that the blueprint's *content* (items + itemSets) has already
-// been seeded for the current bundle/blueprint manifest. Lives under /persist so
-// it is journaled and survives reloads. Its presence makes the install script seed
-// content only once, so a user who deletes/edits a seeded item keeps that change
-// across reloads (a manifest change or ?clean=1/reset clears it → reseed).
+// been seeded. Lives under /persist so it is journaled and survives reloads. Its
+// presence makes the install script seed content only once, so a user who
+// deletes/edits a seeded item keeps that change (only a reset clears it).
 export const PLAYGROUND_CONTENT_MARKER_PATH =
   "/persist/runtime/content-seeded.json";
 
@@ -167,6 +159,20 @@ return [
     ],
     'service_manager' => [
         'factories' => [
+            // Omeka asks for two extensions that php-wasm does not have: mysql-shim
+            // takes the place of pdo_mysql, and the prepend file that of fileinfo.
+            'Omeka\\Environment' => function ($services) {
+                return new class ($services->get('Omeka\\Connection'), $services->get('Omeka\\Settings')) extends \\Omeka\\Stdlib\\Environment {
+                    public function __construct($connection, $settings)
+                    {
+                        parent::__construct($connection, $settings);
+                        $this->errorMessages = array_filter($this->errorMessages, function ($message) {
+                            return !$message instanceof \\Omeka\\Stdlib\\Message
+                                || !in_array($message->getArgs(), [['pdo_mysql'], ['fileinfo']], true);
+                        });
+                    }
+                };
+            },
             'Omeka\\Cli' => function ($services) use ($browserPhpCliPath, $browserImageMagickPath) {
                 $logger = $services->get('Omeka\\\\Logger');
                 return new class ($logger, $browserPhpCliPath, $browserImageMagickPath) extends \\Omeka\\Stdlib\\Cli {
@@ -481,20 +487,11 @@ $state = [
 ];
 
 $warnings = [];
-// Seed blueprint content (items + itemSets) only once per manifest. After the
-// first successful provisioning we drop a marker keyed by the bundle manifest, so
-// on later reloads the content loops are skipped — a user who deleted or edited a
-// seeded item keeps that change. A manifest change (new signature) or a reset
-// (?clean=1 wipes /persist, removing the marker) reseeds.
+// Seed blueprint content (items + itemSets) only once per site: a user who
+// deleted or edited a seeded item keeps that change. A reset wipes /persist,
+// this marker included.
 $contentMarkerPath = '${PLAYGROUND_CONTENT_MARKER_PATH}';
-$contentSignature = '${phpString(JSON.stringify(manifestState))}';
-$shouldSeedContent = true;
-if (is_file($contentMarkerPath)) {
-  $previousSignature = @file_get_contents($contentMarkerPath);
-  if ($previousSignature !== false && $previousSignature === $contentSignature) {
-    $shouldSeedContent = false;
-  }
-}
+$shouldSeedContent = !is_file($contentMarkerPath);
 $shouldRerunBootstrap = false;
 $themeSpecsByName = [];
 foreach (($blueprint['themes'] ?? []) as $themeSpec) {
@@ -1495,7 +1492,7 @@ foreach (($blueprint['items'] ?? []) as $itemSpec) {
 
 if ($shouldSeedContent) {
   @mkdir(dirname($contentMarkerPath), 0777, true);
-  @file_put_contents($contentMarkerPath, $contentSignature);
+  @file_put_contents($contentMarkerPath, gmdate('c'));
 }
 file_put_contents($statePath, json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 echo "omeka-playground-bootstrap-complete\\n";
@@ -1797,15 +1794,6 @@ async function linkMutableFilesDir(php) {
   FS.symlink(OMEKA_FILES_PATH, targetPath);
 }
 
-async function safeUnlink(php, path) {
-  const about = await php.analyzePath(path);
-  if (!about?.exists) {
-    return;
-  }
-
-  await php.unlink(path);
-}
-
 async function readJson(php, path) {
   const about = await php.analyzePath(path);
   if (!about?.exists) {
@@ -1847,7 +1835,6 @@ export async function prepareOmekaRuntimeFilesystem({
   blueprint,
   config,
   corePrefetch = null,
-  dbMode = DEFAULT_DB_MODE,
   omekaVersion,
   php,
   publish = () => {},
@@ -1883,29 +1870,26 @@ export async function prepareOmekaRuntimeFilesystem({
   });
   await linkMutableFilesDir(php);
 
-  if (resolveDbMode(dbMode) === DB_MODE_MYSQL) {
-    // The library ships inside the core bundle (scripts/fetch-mysql-shim.sh).
-    // A bundle built without it cannot run this mode: say so here instead of
-    // failing on the first query with a missing class. See ADR-0037.
-    const shim = await php.analyzePath(MYSQL_SHIM_AUTOLOAD_PATH);
-    if (!shim.exists) {
-      throw new Error(
-        `This Omeka bundle does not include the MySQL-on-SQLite library (${MYSQL_SHIM_AUTOLOAD_PATH}); ?db=mysql is unavailable. Rebuild the bundle or remove the flag.`,
-      );
-    }
-    // Register its autoloader through php-wasm's preload directory, so the
-    // driver class exists before Omeka creates its connection.
-    await ensureDir(php, PHP_PRELOAD_DIR);
-    await php.writeFile(
-      MYSQL_SHIM_PRELOAD_PATH,
-      encoder.encode(buildMysqlShimPreload()),
+  // The library ships inside the core bundle (scripts/fetch-mysql-shim.sh). Say
+  // so here if it is missing, instead of failing on the first query.
+  const shim = await php.analyzePath(MYSQL_SHIM_AUTOLOAD_PATH);
+  if (!shim.exists) {
+    throw new Error(
+      `This Omeka bundle does not include the MySQL-on-SQLite library (${MYSQL_SHIM_AUTOLOAD_PATH}). Rebuild the bundle.`,
     );
   }
+  // Register its autoloader through php-wasm's preload directory, so the
+  // driver class exists before Omeka creates its connection.
+  await ensureDir(php, PHP_PRELOAD_DIR);
+  await php.writeFile(
+    MYSQL_SHIM_PRELOAD_PATH,
+    encoder.encode(buildMysqlShimPreload()),
+  );
 
-  publish("Writing SQLite and local config overrides.", 0.6);
+  publish("Writing database and local config overrides.", 0.6);
   await php.writeFile(
     `${OMEKA_ROOT}/config/database.ini`,
-    encoder.encode(buildDatabaseIni(dbMode)),
+    encoder.encode(buildDatabaseIni()),
   );
   await php.writeFile(
     `${OMEKA_ROOT}/config/local.config.php`,
@@ -1931,7 +1915,6 @@ export async function bootstrapOmeka({
   clean = false,
   config,
   corePrefetch = null,
-  dbMode = DEFAULT_DB_MODE,
   omekaVersion,
   php,
   publish,
@@ -1940,14 +1923,17 @@ export async function bootstrapOmeka({
   if (clean) {
     publish("Resetting persisted runtime state.", 0.16);
     await resetPersistedState(php);
-  } else if ((await php.analyzePath(foreignDbPathForMode(dbMode))).exists) {
-    // The restored scope was last booted in the other database mode. Its
-    // uploads, addons and seed marker describe that database, so start clean
-    // instead of installing an empty site next to them. The shell already
-    // forces a clean boot on a mode switch; this covers a scope reopened
-    // without its session state (explicit ?scope=). See ADR-0037.
-    publish("Database mode changed. Resetting persisted runtime state.", 0.16);
-    await resetPersistedState(php);
+  } else {
+    // Only the user deletes a site. A version that this playground does not
+    // have any more is null here: Omeka itself offers to update that database.
+    const saved = parseRuntimeId(
+      (await readJson(php, PLAYGROUND_CONFIG_PATH))?.manifest?.runtimeId,
+    );
+    if (saved && saved.omekaVersion !== omekaVersion) {
+      throw new Error(
+        `This tab holds a site made with Omeka S ${saved.omekaVersion}, and this address asks for ${omekaVersion}. Nothing in it was changed or deleted. To open it, put "omeka=${saved.omekaVersion}" in the address. To start a new site instead, use "Reset Playground" in the side panel.`,
+      );
+    }
   }
 
   const { effectiveConfig, manifest, manifestState, normalizedBlueprint } =
@@ -1955,22 +1941,16 @@ export async function bootstrapOmeka({
       blueprint,
       config,
       corePrefetch,
-      dbMode,
       omekaVersion,
       php,
       publish,
       runtimeId,
     });
-  const savedState = await readJson(php, PLAYGROUND_CONFIG_PATH);
-
-  if (
-    effectiveConfig.resetOnVersionMismatch &&
-    savedState?.manifest &&
-    JSON.stringify(savedState.manifest) !== JSON.stringify(manifestState)
-  ) {
-    publish("Bundle version changed. Resetting mutable files.", 0.34);
-    await safeUnlink(php, dbPathForMode(dbMode));
-    await safeUnlink(php, PLAYGROUND_CONFIG_PATH);
+  if (await convertLegacyDatabase(php, OMEKA_ROOT)) {
+    publish(
+      "Converted the database of a site made with an earlier version of the playground.",
+      0.5,
+    );
   }
   publish("Preparing blueprint modules and themes.", 0.52);
   const addonsState = await materializeBlueprintAddons({

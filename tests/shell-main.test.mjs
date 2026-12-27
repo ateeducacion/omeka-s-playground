@@ -265,18 +265,18 @@ describe("shell runtime selection", () => {
     const env = await boot(t, {
       session: {
         [STATE_KEY]: JSON.stringify({
-          runtimeId: "php84-omeka411",
+          runtimeId: "php81-omeka411",
           path: "/admin/item",
           importedAt: "2026-10-21T00:00:00.000Z",
         }),
         [`blueprint-source:${SCOPE}`]: "default",
       },
     });
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/admin/item");
     assert.equal(env.frameUrl().searchParams.has("clean"), false);
     assert.equal(env.$("#info-omeka-version").value, "4.1.1");
-    assert.equal(env.$("#info-php-version").value, "8.4");
+    assert.equal(env.$("#info-php-version").value, "8.1");
   });
 
   it("ignores a saved runtime that is not a known runtime", async (t) => {
@@ -293,7 +293,7 @@ describe("shell runtime selection", () => {
     const env = await boot(t, {
       query: "&php=8.2",
       session: {
-        [STATE_KEY]: JSON.stringify({ runtimeId: "php84-omeka411" }),
+        [STATE_KEY]: JSON.stringify({ runtimeId: "php81-omeka411" }),
         [`blueprint-source:${SCOPE}`]: "default",
       },
     });
@@ -312,7 +312,7 @@ describe("shell runtime selection", () => {
       query: "&php=8.2&omeka=4.3.0&opcache=0",
       session: {
         [STATE_KEY]: JSON.stringify({
-          runtimeId: "php84-omeka411",
+          runtimeId: "php81-omeka411",
           path: "/x",
         }),
         [`blueprint-source:${SCOPE}`]: "url:https://example.test/other.json",
@@ -330,109 +330,22 @@ describe("shell runtime selection", () => {
     );
   });
 
-  it("keeps the default database mode out of the frame URL and the log", async (t) => {
-    const env = await boot(t);
-    assert.equal(env.frameUrl().searchParams.has("db"), false);
-    assert.doesNotMatch(env.logText(), /[Dd]atabase mode/u);
-    assert.equal(
-      env.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
-      "default",
-    );
-  });
-
-  it("forwards ?db=mysql to the runtime and says so (ADR-0037)", async (t) => {
-    const env = await boot(t, { query: "&db=MySQL&opcache=0" });
-    const url = env.frameUrl();
-    assert.equal(url.searchParams.get("db"), "mysql");
-    assert.equal(url.searchParams.get("opcache"), "0");
-    // A first boot of the tab is not a mode switch.
-    assert.equal(url.searchParams.has("clean"), false);
-    assert.match(
-      env.logText(),
-      /Database mode: mysql \(experimental MySQL dialect on SQLite, ADR-0037\)/u,
-    );
-    assert.doesNotMatch(env.logText(), /Unknown database mode/u);
-    assert.equal(env.$("#log-panel").querySelectorAll("span.error").length, 0);
-    assert.equal(
-      env.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
-      "default|db:mysql",
-    );
-  });
-
-  it("boots clean when the database mode changed since the last boot", async (t) => {
-    const saved = JSON.stringify({ runtimeId: "php84-omeka411", path: "/x" });
-    const toMysql = await boot(t, {
-      query: "&db=mysql",
-      session: {
-        [STATE_KEY]: saved,
-        [`blueprint-source:${SCOPE}`]: "default",
-      },
-    });
-    assert.equal(toMysql.frameUrl().searchParams.get("clean"), "1");
-    assert.equal(toMysql.frameUrl().searchParams.get("db"), "mysql");
-    // A clean boot ignores the path and runtime saved by the other mode.
-    assert.equal(toMysql.frameUrl().searchParams.get("path"), "/admin");
-    assert.equal(
-      toMysql.frameUrl().searchParams.get("runtime"),
-      DEFAULT_RUNTIME,
-    );
-
-    const toSqlite = await boot(t, {
-      session: {
-        [STATE_KEY]: saved,
-        [`blueprint-source:${SCOPE}`]: "default|db:mysql",
-      },
-    });
-    assert.equal(toSqlite.frameUrl().searchParams.get("clean"), "1");
-    assert.equal(toSqlite.frameUrl().searchParams.has("db"), false);
-    assert.equal(
-      toSqlite.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
-      "default",
-    );
-  });
-
-  it("keeps the data when the same database mode is reloaded", async (t) => {
+  it("ignores ?db= (ADR-0038)", async (t) => {
     const env = await boot(t, {
       query: "&db=mysql",
-      session: {
-        [STATE_KEY]: JSON.stringify({ path: "/admin/item" }),
-        [`blueprint-source:${SCOPE}`]: "default|db:mysql",
-      },
-    });
-    assert.equal(env.frameUrl().searchParams.has("clean"), false);
-    assert.equal(env.frameUrl().searchParams.get("db"), "mysql");
-    assert.equal(env.frameUrl().searchParams.get("path"), "/admin/item");
-  });
-
-  it("falls back to SQLite on an unknown database mode, with a warning", async (t) => {
-    const env = await boot(t, {
-      query: "&db=postgres",
       session: { [`blueprint-source:${SCOPE}`]: "default" },
     });
     assert.equal(env.frameUrl().searchParams.has("db"), false);
     assert.equal(env.frameUrl().searchParams.has("clean"), false);
-    assert.match(
-      env.logText(),
-      /Unknown database mode "postgres"; using sqlite\. Supported: sqlite, mysql\./u,
-    );
-    assert.doesNotMatch(env.logText(), /Database mode: mysql/u);
-    // Shown as an error line, so it stands out in the log panel.
-    const errors = [...env.$("#log-panel").querySelectorAll("span.error")];
-    assert.equal(errors.length, 1);
-    assert.match(errors[0].textContent, /Unknown database mode "postgres"/u);
-
-    const explicit = await boot(t, { query: "&db=sqlite" });
-    assert.equal(explicit.frameUrl().searchParams.has("db"), false);
-    assert.doesNotMatch(explicit.logText(), /[Dd]atabase mode/u);
   });
 
   it("uses the blueprint's landing page and preferred versions", async (t) => {
     const encoded = await encodeBlueprintParam({
       landingPage: "/s/demo",
-      preferredVersions: { php: "8.5", omeka: "4.1.1" },
+      preferredVersions: { php: "8.2", omeka: "4.1.1" },
     });
     const env = await boot(t, { query: `&blueprint=${encoded}` });
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php85-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php82-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/s/demo");
   });
 
@@ -441,10 +354,10 @@ describe("shell runtime selection", () => {
       config: {
         defaultBlueprintUrl: undefined,
         landingPath: undefined,
-        defaults: { phpVersion: "8.4", omekaVersion: "4.1.1" },
+        defaults: { phpVersion: "8.1", omekaVersion: "4.1.1" },
       },
     });
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/");
     assert.equal(
       JSON.parse(env.$("#blueprint-textarea").value).meta.title,
@@ -539,11 +452,15 @@ describe("shell messages from the runtime", () => {
     assert.equal(env.frameUrl().searchParams.get("path"), "/s/site");
     assert.equal(env.channels.at(-2).closed, true);
 
+    // Asking for them boots PHP again; "Reset Playground" must work after it.
+    env.channel().emit({ kind: "progress", title: "Boot", detail: "again" });
+    assert.equal(env.$("#reset-button").disabled, true);
     // With diagnostics captured, a later error does not ask again.
     env.channel().emit({
       kind: "phpinfo",
       html: "<html><head></head><body>x</body></html>",
     });
+    assert.equal(env.$("#reset-button").disabled, false);
     const posts = env.remotePosts.length;
     env.channel().emit({ kind: "error", detail: "again" });
     assert.equal(env.remotePosts.length, posts);
@@ -831,7 +748,7 @@ describe("shell import", () => {
       "snap.json",
       JSON.stringify({
         version: SNAPSHOT_VERSION,
-        runtimeId: "php84-omeka411",
+        runtimeId: "php81-omeka411",
         path: "/s/x",
       }),
     );
@@ -839,7 +756,7 @@ describe("shell import", () => {
       () => /Imported configuration from snap\.json/u.test(env.logText()),
       "import",
     );
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/s/x");
     assert.equal(env.$("#address-input").value, "/s/x");
     assert.ok(
@@ -849,7 +766,7 @@ describe("shell import", () => {
     // A snapshot without runtime/path keeps the runtime and goes home.
     importFile(env, "bare.json", JSON.stringify({ version: SNAPSHOT_VERSION }));
     await waitFor(() => /from bare\.json/u.test(env.logText()), "import");
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/admin");
   });
 
@@ -916,17 +833,22 @@ describe("shell runtime configuration", () => {
     await flush();
     assert.equal(env.location.assigned.length, 0);
 
-    php.value = "8.4";
+    php.value = "8.2";
     change(env, php);
     omeka.value = "4.1.1";
     change(env, omeka);
-    assert.equal(php.value, "8.4");
+    assert.equal(php.value, "8.2");
     env.$("#config-apply").click();
     await waitFor(() => env.location.assigned.length === 1, "reload");
     const target = new URL(env.location.assigned[0]);
-    assert.equal(target.searchParams.get("php"), "8.4");
+    assert.equal(target.searchParams.get("php"), "8.2");
     assert.equal(target.searchParams.get("omeka"), "4.1.1");
     assert.equal(env.window.sessionStorage.getItem(STATE_KEY), null);
+    // Not the source of any blueprint: the next load starts a clean site.
+    assert.equal(
+      env.window.sessionStorage.getItem(`blueprint-source:${SCOPE}`),
+      "",
+    );
   });
 
   it("restarts only PHP for an OPcache toggle, flushing the journal first", async (t) => {

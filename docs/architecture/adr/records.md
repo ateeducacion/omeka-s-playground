@@ -12,4 +12,5 @@
 | [ADR-0034](ADR-0034-sw-skip-cross-origin-requests.md) | Leave cross-origin requests to the browser instead of passing them through the Service Worker | Proposed | 2026-10-19 |
 | [ADR-0035](ADR-0035-opcache-on-by-default.md) | Turn the OPcache file cache on by default | Proposed | 2026-10-19 |
 | [ADR-0036](ADR-0036-mutation-testing-pilot-with-strykerjs.md) | Mutation testing with StrykerJS across shared, runtime and request entry points | Proposed | 2026-12-09 |
-| [ADR-0037](ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md) | Experimental MySQL dialect on SQLite database mode | Proposed | 2026-12-23 |
+| [ADR-0037](ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md) | Experimental MySQL dialect on SQLite database mode | Superseded by ADR-0038 | 2026-12-23 |
+| [ADR-0038](ADR-0038-mysql-only-on-official-omeka-s.md) | Run the official Omeka S on its MySQL code only | Proposed | 2026-12-26 |

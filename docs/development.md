@@ -198,31 +198,36 @@ checked first, before the command reaches `exec()`.
 - `src/runtime/bootstrap.js` — `Omeka\Cli` override delegates PHP commands to `exec()`
 - `tests/spawn-handler.test.mjs` — unit tests for allowlist and spawn logic
 
-## Experimental MySQL dialect on SQLite (`?db=mysql`)
+## Database
 
-`?db=mysql` runs Omeka S on its MySQL code path against a SQLite file, through
-the library [mysql-shim](https://github.com/erseco/mysql-shim) and its Doctrine DBAL 2.13 driver. Decision, alternatives,
-licences and known limits:
-[ADR-0037](architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md).
+Omeka S runs its own MySQL code against a SQLite file, through the library
+[mysql-shim](https://github.com/erseco/mysql-shim) and its Doctrine DBAL 2.13
+driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md);
+[measurements](performance.md)).
 
 ### Runtime
 
-- The flag is forwarded shell → remote → worker → bootstrap, like `?opcache=`.
-  Without it nothing changes: no extra URL parameter, message field or file.
-- MySQL mode writes a `database.ini` with `driverClass`, `path` and the
-  `journal_mode = WAL` pragma (the one of Omeka's own SQLite branch), uses
-  `/persist/mutable/db/omeka.mysql.sqlite` (the default mode keeps
-  `/persist/mutable/db/omeka.sqlite`), and writes
-  `/internal/shared/preload/mysql-shim.php` so php-wasm loads the library's
+- `database.ini` has `driverClass`, `path`
+  (`/persist/mutable/db/omeka.mysql.sqlite`) and two pragmas: the write-ahead log, and
+  `optimize`, which keeps the statistics that SQLite needs to choose an index.
+- `/internal/shared/preload/mysql-shim.php` makes php-wasm load the library's
   autoloader before every web and CLI script.
-- The mode is part of the blueprint source identity, so a switch is a clean
-  boot. The runtime also resets a scope whose journal holds the other mode's
-  database. Expect a fresh install after every switch.
+- `config/local.config.php` replaces the service `Omeka\Environment`, because
+  Omeka asks for two extensions that php-wasm does not have. mysql-shim takes the
+  place of `pdo_mysql`, and the `finfo` class of the prepend file that of
+  `fileinfo`. The other checks still run.
+- `/persist/mutable/db/omeka.sqlite` is the database of a site made with the
+  earlier native SQLite platform. `src/runtime/legacy-database.js` converts it at
+  boot when there is no `omeka.mysql.sqlite` yet: Omeka's own `schema.sql`, the
+  tables of the modules through Doctrine, and then every row. The result is built
+  in `/tmp`, compared with the old file by SQLite, and copied into place. The old
+  file is never changed. A failure stops the boot with the reason.
 
 ### Build
 
-Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
-`application/src/Stdlib/Environment.php`:
+Every core bundle carries the library at `/www/omeka/mysql-shim/`. Omeka S itself
+is packed as it is released, except that 4.1.1 and 4.2.1 lose the line that asks
+Google for fonts in three templates.
 
 - `scripts/fetch-mysql-shim.sh` downloads the commit of
   [mysql-shim](https://github.com/erseco/mysql-shim) pinned in
@@ -231,7 +236,7 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
 - The pin names a commit of that repository's `main`. To take a newer library,
   move it to another commit of `main` (one of a branch may stop being
   downloadable after a squash merge), rebuild the bundles and rerun
-  `tests/e2e/mysql-mode.spec.mjs`.
+  `tests/e2e/database.spec.mjs`.
 - To build from a local checkout of the library, without downloading:
 
   ```bash
@@ -240,20 +245,30 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/` and a patched
 
 - `MYSQL_SHIM_REF=<full commit SHA>` tries another commit without editing the
   script.
-- `scripts/patch-omeka-source.mjs` applies the exact-match patches in
-  `scripts/lib/omeka-source-patches.mjs` and fails the build when the upstream
-  text is not found exactly once. If a fork branch changes that line, update
-  the patch; do not loosen the match.
+- `/www/omeka/mysql-shim/SOURCE.json` tells which commit a bundle has, with a
+  checksum of the library's PHP files.
 
 ### Tests
 
 ```bash
-node --test tests/db-mode.test.mjs tests/php-worker-db-mode.test.mjs \
-  tests/omeka-source-patches.test.mjs tests/fetch-mysql-shim.test.mjs
-npx playwright test tests/e2e/mysql-mode.spec.mjs
+node --test tests/database.test.mjs tests/fetch-mysql-shim.test.mjs
+npx playwright test tests/e2e/database.spec.mjs tests/e2e/legacy-database.spec.mjs
 ```
 
-The browser spec needs a bundle that contains the library.
+`tests/e2e/mysql-shim.spec.mjs` checks that Omeka runs on the library that the
+bundle was built with, and compares statements, and items in several languages,
+with the answers of MySQL 8.4. To try a commit of mysql-shim before its release:
+
+```bash
+export MYSQL_SHIM_REF=<full commit SHA>
+make bundle
+npx playwright test --browser=all tests/e2e/mysql-shim.spec.mjs \
+  tests/e2e/database.spec.mjs tests/e2e/legacy-database.spec.mjs
+```
+
+In CI, the job `e2e-database` runs these three files in Chromium, Firefox and
+WebKit with the pinned library. Its `MYSQL_SHIM_REF` does the same as above in a
+pull request; the published bundles always have the pinned commit.
 
 ## Exclusive scope ownership
 

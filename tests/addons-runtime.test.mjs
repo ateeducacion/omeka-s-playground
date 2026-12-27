@@ -493,19 +493,14 @@ describe("materializeBlueprintAddons", () => {
     ].join("\n");
     const formFactory =
       "$s = @file_get_contents('https://raw.githubusercontent.com/Daniel-KM/UpgradeToOmekaS/refs/heads/master/_data/omeka_s_selections.csv');";
-    const sessionSql =
-      "DELETE `session` FROM `session` WHERE `modified` < :time;";
     const routes = {
       "https://example.test/easyadmin.zip": () =>
         new Response(
           zip({
             "EasyAdmin/src/Mvc/Controller/Plugin/Addons.php": addonsPhp,
             "EasyAdmin/src/Service/Form/AddonsFormFactory.php": formFactory,
-            "EasyAdmin/src/Job/CronTasks.php": sessionSql,
-            "EasyAdmin/src/Job/DbSession.php": sessionSql,
             "EasyAdmin/src/Job/DatabaseBackup.php":
               "$pdo->setAttribute(\\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);\n$pdo->setAttribute(\\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, true);",
-            "EasyAdmin/Module.php": sessionSql,
           }),
         ),
     };
@@ -566,16 +561,6 @@ describe("materializeBlueprintAddons", () => {
       read(FS, `${root}/src/Service/Form/AddonsFormFactory.php`),
       /playground-cache' \. '\/omeka_s_selections\.csv'/,
     );
-    for (const file of [
-      "src/Job/CronTasks.php",
-      "src/Job/DbSession.php",
-      "Module.php",
-    ]) {
-      assert.equal(
-        read(FS, `${root}/${file}`),
-        "DELETE FROM `session` WHERE `modified` < :time;",
-      );
-    }
     // The constant only exists with ext-pdo_mysql.
     assert.equal(
       read(FS, `${root}/src/Job/DatabaseBackup.php`),

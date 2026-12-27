@@ -12,7 +12,6 @@
   "locale": "en_US",
   "timezone": "UTC",
   "autologin": true,
-  "resetOnVersionMismatch": true,
   "opcache": true,
   "admin": {
     "username": "admin",

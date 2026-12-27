@@ -19,8 +19,8 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 CACHE_DIR=${CACHE_DIR:-"$REPO_DIR/.cache/omeka-source"}
 
-REF_URL=${1:-${OMEKA_REF:-"https://github.com/ateeducacion/omeka-s.git"}}
-REF_BRANCH=${2:-${OMEKA_REF_BRANCH:-"feature/experimental-sqlite-support"}}
+REF_URL=${1:-${OMEKA_REF:-"https://github.com/omeka/omeka-s.git"}}
+REF_BRANCH=${2:-${OMEKA_REF_BRANCH:-"develop"}}
 LABEL=${3:-default}
 
 # Use a per-version clone directory so building multiple versions side by

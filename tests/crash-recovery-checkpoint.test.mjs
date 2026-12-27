@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { createSnapshotManager } from "../src/runtime/crash-recovery.js";
 
-const DB_PATH = "/persist/mutable/db/omeka.sqlite";
+const DB_PATH = "/persist/mutable/db/omeka.mysql.sqlite";
 const UPLOADS_PATH = "/persist/mutable/files";
 
 function createMessages() {

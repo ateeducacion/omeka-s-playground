@@ -2,14 +2,17 @@
 
 # Install the MySQL-dialect-on-SQLite library (mysql-shim) into a directory.
 # scripts/build-omeka-bundle.sh calls it so every core bundle carries the
-# library at /www/omeka/mysql-shim (the experimental ?db=mysql mode).
-# See docs/architecture/adr/ADR-0037-experimental-mysql-dialect-on-sqlite-mode.md.
+# library at /www/omeka/mysql-shim.
+# See docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md.
 #
 # The library has its own repository, https://github.com/erseco/mysql-shim. This
 # script takes it from a pinned commit and runs the library's own bin/build-dist.sh, which downloads the
 # pinned WordPress translator (checksum verified) and writes:
 #
 #   <target>/autoload.php  <target>/src/  <target>/translator/  <target>/README.txt
+#
+# This script adds <target>/SOURCE.json: the commit, and a checksum of the PHP
+# files. tests/e2e/mysql-shim.spec.mjs compares it with what runs.
 #
 # Usage: scripts/fetch-mysql-shim.sh <target directory>
 #
@@ -26,8 +29,8 @@ set -eu
 #
 # Always name a commit of that repository's main branch: one that is on no
 # branch, as after a squash merge, is not guaranteed to stay downloadable.
-# v0.1.0
-MYSQL_SHIM_PINNED_REF="88a8a60b809043b2728b8a35ce290309f7433db2"
+# v0.2.0
+MYSQL_SHIM_PINNED_REF="aa5330a16b323a0a8f87baa8ccfd9d6badbeae01"
 MYSQL_SHIM_REPOSITORY="erseco/mysql-shim"
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
@@ -47,10 +50,11 @@ trap 'rm -rf "$WORK"' EXIT
 
 if [ -n "${MYSQL_SHIM_DIR:-}" ]; then
   LIBRARY_DIR=$MYSQL_SHIM_DIR
+  REF=local
   echo "mysql-shim: using the local library at $LIBRARY_DIR" >&2
 else
   # Only a full commit id is accepted: a branch or tag could move under us.
-  if ! printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+  if [ "${#REF}" -ne 40 ] || ! printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
     echo "fetch-mysql-shim: MYSQL_SHIM_REF must be a full 40-digit commit id, got '$REF'." >&2
     exit 2
   fi
@@ -118,5 +122,9 @@ for required in autoload.php src/Doctrine/Dbal2/Driver.php translator/load.php; 
     exit 1
   fi
 done
+
+# One checksum for all: of the list "<sha256>  ./<path>" in the order of the paths.
+CHECKSUM=$(cd "$TARGET" && find . -type f -name '*.php' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d ' ' -f 1)
+printf '{"repository":"%s","ref":"%s","sha256":"%s"}\n' "$MYSQL_SHIM_REPOSITORY" "$REF" "$CHECKSUM" > "$TARGET/SOURCE.json"
 
 echo "mysql-shim: installed into $TARGET" >&2

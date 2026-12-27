@@ -9,6 +9,7 @@ import { after, before, describe, it } from "node:test";
 import {
   addressIsBlocked,
   createDevServer,
+  curlResolveArgument,
   ProxyValidationError,
   requestWithCurlRedirects,
   requestWithNodeRedirects,
@@ -169,18 +170,20 @@ describe("requestWithCurlRedirects against a pinned upstream", () => {
     );
   });
 
-  it("derives the default port for --resolve from the scheme", async () => {
-    for (const target of [
-      "https://public.example/",
-      "http://public.example/",
-    ]) {
-      await assert.rejects(
-        requestWithCurlRedirects(new URL(target), async () => [
-          { address: "127.0.0.1", family: 4 },
-        ]),
-        /curl failed/,
-      );
-    }
+  it("derives the default port for --resolve from the scheme", () => {
+    const pin = (url) => curlResolveArgument(new URL(url), PUBLIC_ADDRESS);
+    assert.equal(
+      pin("https://public.example/"),
+      `public.example:443:${PUBLIC_ADDRESS.address}`,
+    );
+    assert.equal(
+      pin("http://public.example/"),
+      `public.example:80:${PUBLIC_ADDRESS.address}`,
+    );
+    assert.equal(
+      pin("http://public.example:8080/"),
+      `public.example:8080:${PUBLIC_ADDRESS.address}`,
+    );
   });
 
   it("wraps an IPv6 pin in brackets for --resolve", async () => {

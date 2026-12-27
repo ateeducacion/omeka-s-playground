@@ -1,7 +1,7 @@
 ---
 id: ADR-0037
 title: "Experimental MySQL dialect on SQLite database mode"
-status: Proposed
+status: Superseded
 date: 2026-12-23
 deciders: [erseco]
 reviewers: []
@@ -10,7 +10,7 @@ related:
   prs: [288]
   adrs: []
 supersedes: []
-superseded_by: []
+superseded_by: [ADR-0038]
 ai_assistance:
   tool: "Claude Code"
   model: "Claude Fable 5.2"
@@ -19,6 +19,8 @@ ai_assistance:
 # ADR-0037: Experimental MySQL dialect on SQLite database mode
 
 ## Status
+
+Superseded by [ADR-0038](ADR-0038-mysql-only-on-official-omeka-s.md). Originally:
 
 Proposed. Opt-in (`?db=mysql`); the default database mode does not change. The
 library it depends on is decided in moodle-playground ADR-0056.

@@ -10,10 +10,10 @@
 #   OMEKA_VERSION     Required. Must match a version in
 #                     src/shared/omeka-versions.js (default: the declared
 #                     default version).
-#   OMEKA_REF         Override the git remote URL (only used for source
-#                     type "git" — backward compat with the old single
-#                     version build).
-#   OMEKA_REF_BRANCH  Override the git branch (same as above).
+#   OMEKA_REF         Build from this git repository instead of the version's
+#                     own source.
+#   OMEKA_REF_BRANCH  Branch of OMEKA_REF (default: the one of a version
+#                     built from git, else develop).
 #   MYSQL_SHIM_DIR    Local checkout of mysql-shim to bundle instead of the
 #                     pinned commit (see scripts/fetch-mysql-shim.sh).
 
@@ -71,6 +71,14 @@ fi
 DIST_DIR="$DIST_ROOT/$BUNDLE_DIR_NAME"
 MANIFEST_PATH="$MANIFEST_DIR/$MANIFEST_FILE"
 
+# OMEKA_REF builds any version from a git repository instead of its own source.
+if [ -n "${OMEKA_REF:-}" ]; then
+  SOURCE_TYPE=git
+elif [ -n "${OMEKA_REF_BRANCH:-}" ] && [ "$SOURCE_TYPE" != git ]; then
+  echo "build-omeka-bundle: OMEKA_REF_BRANCH needs OMEKA_REF: Omeka S $VERSION is built from its release ZIP." >&2
+  exit 2
+fi
+
 case "$SOURCE_TYPE" in
   git)
     SOURCE_REPO=${OMEKA_REF:-$(get_meta source.repository)}
@@ -102,26 +110,17 @@ mkdir -p "$OMEKA_STAGE" "$DIST_DIR" "$MANIFEST_DIR"
 cp -R "$SOURCE_DIR"/. "$OMEKA_STAGE"
 rm -rf "$OMEKA_STAGE/.git" "$OMEKA_STAGE/node_modules" "$OMEKA_STAGE/.github" "$OMEKA_STAGE/tests"
 
-# The browser runtime currently lacks fileinfo. Keep the web bundle bootable
-# by relaxing the environment gate while we work on a custom runtime build.
-perl -0pi -e "s/const PHP_REQUIRED_EXTENSIONS = \\['fileinfo', 'mbstring', 'PDO', 'xml'\\];/const PHP_REQUIRED_EXTENSIONS = ['mbstring', 'PDO'];/" \
-  "$OMEKA_STAGE/application/src/Stdlib/Environment.php"
-
-# Keep the browser bundle self-contained. Remote fonts and external CDN assets
-# are brittle under SW-scoped static hosting, so force local assets only.
-perl -0pi -e "s/'use_externals' => true/'use_externals' => false/" \
-  "$OMEKA_STAGE/application/config/module.config.php"
+# Keep the browser bundle self-contained: Omeka S 4.1 and 4.2 ask Google for
+# fonts in three templates. Nothing else of Omeka S is changed here; what the
+# runtime needs is in config/local.config.php (src/runtime/bootstrap.js).
 perl -0pi -e "s/\\n\\\$this->headLink\\(\\)->prependStylesheet\\('\\/\\/fonts\\.googleapis\\.com[^\\n]+;//g" \
   "$OMEKA_STAGE/application/view/layout/layout-admin.phtml" \
   "$OMEKA_STAGE/application/view/layout/layout.phtml" \
   "$OMEKA_STAGE/application/view/common/user-bar.phtml"
 
-# Experimental MySQL-dialect mode (?db=mysql, ADR-0037): every bundle carries
-# the mysql-shim library at /www/omeka/mysql-shim, and the environment check
-# accepts its Doctrine driver without ext-pdo_mysql. Both steps fail the build
-# on any mismatch; the default SQLite mode never loads either.
+# Omeka S runs its MySQL code on SQLite through the mysql-shim library, bundled
+# at /www/omeka/mysql-shim.
 "$SCRIPT_DIR/fetch-mysql-shim.sh" "$OMEKA_STAGE/mysql-shim"
-node "$SCRIPT_DIR/patch-omeka-source.mjs" "$OMEKA_STAGE"
 
 if [ ! -d "$OMEKA_STAGE/vendor" ]; then
   if command -v composer >/dev/null 2>&1; then
