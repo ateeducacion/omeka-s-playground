@@ -110,20 +110,17 @@ mkdir -p "$OMEKA_STAGE" "$DIST_DIR" "$MANIFEST_DIR"
 cp -R "$SOURCE_DIR"/. "$OMEKA_STAGE"
 rm -rf "$OMEKA_STAGE/.git" "$OMEKA_STAGE/node_modules" "$OMEKA_STAGE/.github" "$OMEKA_STAGE/tests"
 
-# Keep the browser bundle self-contained. Remote fonts and external CDN assets
-# are brittle under SW-scoped static hosting, so force local assets only.
-perl -0pi -e "s/'use_externals' => true/'use_externals' => false/" \
-  "$OMEKA_STAGE/application/config/module.config.php"
+# Keep the browser bundle self-contained: Omeka S 4.1 and 4.2 ask Google for
+# fonts in three templates. Nothing else of Omeka S is changed here; what the
+# runtime needs is in config/local.config.php (src/runtime/bootstrap.js).
 perl -0pi -e "s/\\n\\\$this->headLink\\(\\)->prependStylesheet\\('\\/\\/fonts\\.googleapis\\.com[^\\n]+;//g" \
   "$OMEKA_STAGE/application/view/layout/layout-admin.phtml" \
   "$OMEKA_STAGE/application/view/layout/layout.phtml" \
   "$OMEKA_STAGE/application/view/common/user-bar.phtml"
 
 # Omeka S runs its MySQL code on SQLite through the mysql-shim library, bundled
-# at /www/omeka/mysql-shim, and the environment check asks for the extensions
-# that php-wasm has. Both steps fail the build on any mismatch.
+# at /www/omeka/mysql-shim.
 "$SCRIPT_DIR/fetch-mysql-shim.sh" "$OMEKA_STAGE/mysql-shim"
-node "$SCRIPT_DIR/patch-omeka-source.mjs" "$OMEKA_STAGE"
 
 if [ ! -d "$OMEKA_STAGE/vendor" ]; then
   if command -v composer >/dev/null 2>&1; then

@@ -160,6 +160,20 @@ return [
     ],
     'service_manager' => [
         'factories' => [
+            // Omeka asks for two extensions that php-wasm does not have: mysql-shim
+            // takes the place of pdo_mysql, and the prepend file that of fileinfo.
+            'Omeka\\Environment' => function ($services) {
+                return new class ($services->get('Omeka\\Connection'), $services->get('Omeka\\Settings')) extends \\Omeka\\Stdlib\\Environment {
+                    public function __construct($connection, $settings)
+                    {
+                        parent::__construct($connection, $settings);
+                        $this->errorMessages = array_filter($this->errorMessages, function ($message) {
+                            return !$message instanceof \\Omeka\\Stdlib\\Message
+                                || !in_array($message->getArgs(), [['pdo_mysql'], ['fileinfo']], true);
+                        });
+                    }
+                };
+            },
             'Omeka\\Cli' => function ($services) use ($browserPhpCliPath, $browserImageMagickPath) {
                 $logger = $services->get('Omeka\\\\Logger');
                 return new class ($logger, $browserPhpCliPath, $browserImageMagickPath) extends \\Omeka\\Stdlib\\Cli {
