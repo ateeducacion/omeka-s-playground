@@ -15,7 +15,8 @@ export const OMEKA_VERSIONS = [
     slug: "4.1.1",
     manifestFile: "4.1.1.json",
     bundleDir: "4.1.1",
-    phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
+    // Its EasyRdf cannot read a vocabulary, and so not install, on PHP 8.4.
+    phpVersions: ["8.1", "8.2", "8.3"],
     source: {
       type: "release-zip",
       url: "https://github.com/omeka/omeka-s/releases/download/v4.1.1/omeka-s-4.1.1.zip",

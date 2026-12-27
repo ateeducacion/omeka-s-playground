@@ -72,17 +72,12 @@ describe("resolveOmekaVersion", () => {
 
 describe("getCompatiblePhpVersions / isCompatibleCombination", () => {
   it("returns the declared PHP versions for each Omeka version", () => {
-    assert.deepEqual(getCompatiblePhpVersions("4.1.1"), [
-      "8.1",
-      "8.2",
-      "8.3",
-      "8.4",
-      "8.5",
-    ]);
+    assert.deepEqual(getCompatiblePhpVersions("4.1.1"), ["8.1", "8.2", "8.3"]);
   });
 
   it("detects invalid combinations", () => {
     assert.equal(isCompatibleCombination("8.3", "4.1.1"), true);
+    assert.equal(isCompatibleCombination("8.4", "4.1.1"), false);
     assert.equal(isCompatibleCombination("7.4", "4.2.1"), false);
     assert.equal(isCompatibleCombination("8.3", "nope"), false);
   });
@@ -137,11 +132,11 @@ describe("resolveVersions / resolveRuntimeSelection", () => {
   it("prefers explicit params over other inputs", () => {
     assert.deepEqual(
       resolveVersions({
-        php: "8.4",
+        php: "8.2",
         omeka: "4.1.1",
         runtimeId: "php83-omeka421",
       }),
-      { phpVersion: "8.4", omekaVersion: "4.1.1" },
+      { phpVersion: "8.2", omekaVersion: "4.1.1" },
     );
   });
 
@@ -298,7 +293,7 @@ describe("version table and runtime id boundaries", () => {
         slug: "4.1.1",
         manifestFile: "4.1.1.json",
         bundleDir: "4.1.1",
-        phpVersions: ["8.1", "8.2", "8.3", "8.4", "8.5"],
+        phpVersions: ["8.1", "8.2", "8.3"],
         source: {
           type: "release-zip",
           url: "https://github.com/omeka/omeka-s/releases/download/v4.1.1/omeka-s-4.1.1.zip",

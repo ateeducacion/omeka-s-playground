@@ -265,18 +265,18 @@ describe("shell runtime selection", () => {
     const env = await boot(t, {
       session: {
         [STATE_KEY]: JSON.stringify({
-          runtimeId: "php84-omeka411",
+          runtimeId: "php81-omeka411",
           path: "/admin/item",
           importedAt: "2026-10-21T00:00:00.000Z",
         }),
         [`blueprint-source:${SCOPE}`]: "default",
       },
     });
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/admin/item");
     assert.equal(env.frameUrl().searchParams.has("clean"), false);
     assert.equal(env.$("#info-omeka-version").value, "4.1.1");
-    assert.equal(env.$("#info-php-version").value, "8.4");
+    assert.equal(env.$("#info-php-version").value, "8.1");
   });
 
   it("ignores a saved runtime that is not a known runtime", async (t) => {
@@ -293,7 +293,7 @@ describe("shell runtime selection", () => {
     const env = await boot(t, {
       query: "&php=8.2",
       session: {
-        [STATE_KEY]: JSON.stringify({ runtimeId: "php84-omeka411" }),
+        [STATE_KEY]: JSON.stringify({ runtimeId: "php81-omeka411" }),
         [`blueprint-source:${SCOPE}`]: "default",
       },
     });
@@ -312,7 +312,7 @@ describe("shell runtime selection", () => {
       query: "&php=8.2&omeka=4.3.0&opcache=0",
       session: {
         [STATE_KEY]: JSON.stringify({
-          runtimeId: "php84-omeka411",
+          runtimeId: "php81-omeka411",
           path: "/x",
         }),
         [`blueprint-source:${SCOPE}`]: "url:https://example.test/other.json",
@@ -342,10 +342,10 @@ describe("shell runtime selection", () => {
   it("uses the blueprint's landing page and preferred versions", async (t) => {
     const encoded = await encodeBlueprintParam({
       landingPage: "/s/demo",
-      preferredVersions: { php: "8.5", omeka: "4.1.1" },
+      preferredVersions: { php: "8.2", omeka: "4.1.1" },
     });
     const env = await boot(t, { query: `&blueprint=${encoded}` });
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php85-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php82-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/s/demo");
   });
 
@@ -354,10 +354,10 @@ describe("shell runtime selection", () => {
       config: {
         defaultBlueprintUrl: undefined,
         landingPath: undefined,
-        defaults: { phpVersion: "8.4", omekaVersion: "4.1.1" },
+        defaults: { phpVersion: "8.1", omekaVersion: "4.1.1" },
       },
     });
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/");
     assert.equal(
       JSON.parse(env.$("#blueprint-textarea").value).meta.title,
@@ -748,7 +748,7 @@ describe("shell import", () => {
       "snap.json",
       JSON.stringify({
         version: SNAPSHOT_VERSION,
-        runtimeId: "php84-omeka411",
+        runtimeId: "php81-omeka411",
         path: "/s/x",
       }),
     );
@@ -756,7 +756,7 @@ describe("shell import", () => {
       () => /Imported configuration from snap\.json/u.test(env.logText()),
       "import",
     );
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/s/x");
     assert.equal(env.$("#address-input").value, "/s/x");
     assert.ok(
@@ -766,7 +766,7 @@ describe("shell import", () => {
     // A snapshot without runtime/path keeps the runtime and goes home.
     importFile(env, "bare.json", JSON.stringify({ version: SNAPSHOT_VERSION }));
     await waitFor(() => /from bare\.json/u.test(env.logText()), "import");
-    assert.equal(env.frameUrl().searchParams.get("runtime"), "php84-omeka411");
+    assert.equal(env.frameUrl().searchParams.get("runtime"), "php81-omeka411");
     assert.equal(env.frameUrl().searchParams.get("path"), "/admin");
   });
 
@@ -833,15 +833,15 @@ describe("shell runtime configuration", () => {
     await flush();
     assert.equal(env.location.assigned.length, 0);
 
-    php.value = "8.4";
+    php.value = "8.2";
     change(env, php);
     omeka.value = "4.1.1";
     change(env, omeka);
-    assert.equal(php.value, "8.4");
+    assert.equal(php.value, "8.2");
     env.$("#config-apply").click();
     await waitFor(() => env.location.assigned.length === 1, "reload");
     const target = new URL(env.location.assigned[0]);
-    assert.equal(target.searchParams.get("php"), "8.4");
+    assert.equal(target.searchParams.get("php"), "8.2");
     assert.equal(target.searchParams.get("omeka"), "4.1.1");
     assert.equal(env.window.sessionStorage.getItem(STATE_KEY), null);
   });
