@@ -97,12 +97,11 @@ const shown = (page) =>
     .locator("h1", { hasText: "Admin dashboard" })
     .waitFor({ timeout: 120_000 });
 
-// The shell writes the time of each step of the boot in its log.
-async function step(page, from, to) {
+// When a step of the boot happened, from the log of the shell. Playwright looks
+// into the frames only every half a second, which is too coarse for a boot.
+async function stepTime(page, text) {
   const lines = (await page.locator("#log-panel").innerText()).split("\n");
-  const at = (text) =>
-    Date.parse(lines.findLast((line) => line.includes(text)).slice(1, 25));
-  return at(to) - at(from);
+  return Date.parse(lines.findLast((line) => line.includes(text)).slice(1, 25));
 }
 
 async function boots() {
@@ -110,25 +109,26 @@ async function boots() {
     for (const { label, url } of turn(round)) {
       const context = await browser.newContext();
       const page = await context.newPage();
-      let start = performance.now();
+      let start = Date.now();
       await page.goto(url);
       await shown(page);
-      record("cold boot", label, performance.now() - start);
+      const ready = await stepTime(page, "Bootstrap complete");
+      record("cold boot", label, ready - start);
       record(
         "installation and content",
         label,
-        await step(
-          page,
-          "Running automatic Omeka installer",
-          "Bootstrap complete",
-        ),
+        ready - (await stepTime(page, "Running automatic Omeka installer")),
       );
       // Past the debounced write of the journal.
       await page.waitForTimeout(2500);
-      start = performance.now();
+      start = Date.now();
       await page.reload({ waitUntil: "commit" });
       await shown(page);
-      record("warm boot", label, performance.now() - start);
+      record(
+        "warm boot",
+        label,
+        (await stepTime(page, "Bootstrap complete")) - start,
+      );
       await context.close();
     }
   }

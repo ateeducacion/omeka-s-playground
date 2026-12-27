@@ -71,10 +71,11 @@ database of every site made before it, with only a line in the log.
   version does not need a branch of the fork.
 - A library must behave like MySQL. Its differences are in the
   [README of mysql-shim](https://github.com/erseco/mysql-shim/blob/v0.2.0/README.md#known-differences-from-mysql).
-- A new site takes about 0.6 s more to start, 15%, and a reload the same. Pages
-  that list items take up to 80 ms more, and the others the same. ADR-0037 measured
-  8–12% for a mix of 60 pages; that mix hid the difference of the lists.
-- A search by a property takes 0.2 s instead of 1.6 s with 1,000 items, because
+- Installing a new site takes about 0.2 s more, and a reload the same. A page takes
+  5 ms more, and 40 to 60 ms more if it lists items: 110 ms and not 61 for the
+  admin list. ADR-0037 measured 8–12% for a mix of 60 pages; that mix hid the
+  difference of the lists.
+- A search by a property takes 0.1 s instead of 0.9 s with 1,000 items, because
   the connection now keeps SQLite's statistics. All the numbers are in
   [performance](../../performance.md).
 - Mapping works in part since mysql-shim 0.2.0: markers and shapes can be added,
