@@ -211,7 +211,7 @@ async function requestWithNode(url, resolvedAddresses) {
   throw lastError || new Error("upstream request failed");
 }
 
-function curlResolveArgument(url, resolvedAddress) {
+export function curlResolveArgument(url, resolvedAddress) {
   const hostname = normalizeHostname(url.hostname);
   if (isIP(hostname)) return null;
   const portNumber = url.port || (url.protocol === "https:" ? "443" : "80");
