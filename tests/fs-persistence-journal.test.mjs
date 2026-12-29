@@ -48,16 +48,19 @@ function createFakeIndexedDb() {
             modes.push([store, mode]);
             const tx = {
               objectStore: () => ({
-                getAll() {
-                  const req = {};
-                  later(() => {
-                    req.result = [...stores.get(store)];
-                    req.onsuccess?.();
-                  });
-                  return req;
-                },
+                // The key of a record is the record itself.
+                getAll: () => ({ result: [...stores.get(store)] }),
+                getAllKeys: () => ({ result: [...stores.get(store)] }),
                 clear: () => stores.set(store, []),
-                add: (value) => stores.get(store).push(structuredClone(value)),
+                delete(key) {
+                  const rows = stores.get(store);
+                  rows.splice(rows.indexOf(key), 1);
+                },
+                add(value) {
+                  const row = structuredClone(value);
+                  stores.get(store).push(row);
+                  return { result: row };
+                },
               }),
             };
             later(() => tx.oncomplete?.());
@@ -162,6 +165,28 @@ describe("initFsPersistence", () => {
     const other = createRawPhp();
     await initFsPersistence(other, "scope-b");
     assert.deepEqual(other.replayed, []);
+  });
+
+  it("saves again only the files that changed", async () => {
+    const php = createRawPhp();
+    const { flushNow } = await initFsPersistence(php, "scope-changes");
+    const saved = () =>
+      fakeIdb.databases.get("omeka-fs-journal:scope-changes").get("ops");
+    php.files.set("/persist/files/a.jpg", new Uint8Array(100));
+    php.files.set("/persist/db/omeka.sqlite", new Uint8Array([1]));
+    php.FS.write({ path: "/persist/files/a.jpg" });
+    php.FS.write({ path: "/persist/db/omeka.sqlite" });
+    await flushNow();
+    const [image, db] = saved();
+
+    php.files.set("/persist/db/omeka.sqlite", new Uint8Array([2, 3]));
+    php.FS.write({ path: "/persist/db/omeka.sqlite" });
+    const result = await flushNow();
+    assert.equal(result.hydratedBytes, 2);
+    assert.equal(saved().length, 2);
+    assert.equal(saved()[0], image, "the record that did not change");
+    assert.notEqual(saved()[1], db);
+    assert.deepEqual([...saved()[1].data], [2, 3]);
   });
 
   it("skips journal ops that cannot be applied instead of failing the boot", async () => {

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   collapseAndHydrate,
   createJournalFlusher,
+  flushPendingOps,
 } from "../src/runtime/fs-persistence.js";
 
 // Regression guard for the journal-flush OOM: a heavy install rewrites the same
@@ -38,9 +39,9 @@ test("collapseAndHydrate reads each changed file once, not once per write", asyn
   assert.equal(reads.get(path), 1);
 });
 
-// Fake IndexedDB handle: getAll() answers on the next microtask, and a
-// readwrite transaction only commits (and fires oncomplete) once release() runs,
-// standing in for a slow journal rewrite that is still in flight.
+// Fake IndexedDB handle: a readwrite transaction only commits (and fires
+// oncomplete) once release() runs, standing in for a slow save that is still in
+// flight.
 function slowPersistDb() {
   let release;
   const gate = new Promise((resolve) => {
@@ -49,28 +50,18 @@ function slowPersistDb() {
   const committed = [];
   const db = {
     transaction(_storeName, mode) {
-      let staged = [];
+      const staged = [];
       const tx = {
         objectStore: () => ({
-          getAll() {
-            const req = {};
-            queueMicrotask(() => {
-              req.result = [...committed];
-              req.onsuccess?.();
-            });
-            return req;
-          },
-          clear() {
-            staged = [];
-          },
           add(op) {
             staged.push(op);
+            return { result: op };
           },
         }),
       };
       if (mode === "readwrite") {
         gate.then(() => {
-          committed.splice(0, committed.length, ...staged);
+          committed.push(...staged);
           tx.oncomplete?.();
         });
       }
@@ -112,4 +103,40 @@ test("flushNow waits for a debounced flush that is already mid-transaction", asy
     committed.map((op) => op.path),
     [path],
   );
+});
+
+test("a saved file that cannot be read keeps its record", async () => {
+  const pendingOps = [
+    {
+      operation: "RENAME",
+      path: "/persist/a",
+      toPath: "/persist/b",
+      nodeType: "file",
+    },
+  ];
+  const flush = (exists) =>
+    flushPendingOps({
+      rawPhp: {
+        readFileAsBuffer() {
+          throw new RangeError("Array buffer allocation failed");
+        },
+        fileExists: () => exists,
+      },
+      pendingOps,
+      loadPersistedOps: async () => [
+        { operation: "WRITE", path: "/persist/a", nodeType: "file" },
+      ],
+      replacePersistedOps: async () => {
+        assert.equal(exists, false, "the good record was replaced");
+      },
+    });
+
+  const failed = await flush(true);
+  assert.equal(failed.reason, "flush-failed");
+  assert.match(failed.error.message, /Could not read \/persist\/b/u);
+  assert.equal(pendingOps.length, 1);
+
+  // A file that is not there any more must not stop every later flush.
+  assert.equal((await flush(false)).ok, true);
+  assert.equal(pendingOps.length, 0);
 });
