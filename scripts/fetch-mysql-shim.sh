@@ -38,8 +38,8 @@ if [ $# -ne 1 ] || [ -z "$1" ]; then
   exit 2
 fi
 
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-REPO_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+REPO_DIR=$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)
 TARGET=$1
 CACHE_DIR=${MYSQL_SHIM_CACHE_DIR:-"$REPO_DIR/.cache/mysql-shim"}
 REF=${MYSQL_SHIM_REF:-$MYSQL_SHIM_PINNED_REF}
@@ -76,14 +76,15 @@ else
     mv "$WORK/source.tar.gz" "$TARBALL"
   fi
 
-  # GitHub names the top directory <repository name>-<commit>.
-  PREFIX="${MYSQL_SHIM_REPOSITORY##*/}-$REF"
+  # GitHub changes the archive prefix after a rename. Keep checking the commit.
   mkdir -p "$WORK/source"
-  if ! tar -xzf "$TARBALL" -C "$WORK/source" || [ ! -f "$WORK/source/$PREFIX/bin/build-dist.sh" ]; then
+  tar -xzf "$TARBALL" -C "$WORK/source"
+  set -- "$WORK/source"/*-"$REF"
+  if [ "$#" -ne 1 ] || [ ! -f "$1/bin/build-dist.sh" ]; then
     echo "fetch-mysql-shim: $MYSQL_SHIM_REPOSITORY@$REF is not the mysql-shim library." >&2
     exit 1
   fi
-  LIBRARY_DIR="$WORK/source/$PREFIX"
+  LIBRARY_DIR=$1
 fi
 
 if [ ! -f "$LIBRARY_DIR/bin/build-dist.sh" ] || [ ! -f "$LIBRARY_DIR/autoload.php" ]; then

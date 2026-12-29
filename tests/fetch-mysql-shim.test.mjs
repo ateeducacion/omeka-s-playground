@@ -258,15 +258,16 @@ describe("fetch-mysql-shim.sh", () => {
     }
   });
 
-  it("takes the library from the cached tarball of the pinned commit", () => {
+  function cachedLibrary(name, commit = REF) {
     const cache = tempDir("cache");
     const source = tempDir("source");
-    const top = join(source, `mysql-shim-${REF}`);
+    const directory = `${name}-${commit}`;
+    const top = join(source, directory);
     fakeLibrary(top);
     writeFileSync(join(top, "README.md"), "not extracted");
     const tar = spawnSync(
       "tar",
-      ["-czf", join(cache, `${REF}.tar.gz`), "-C", source, `mysql-shim-${REF}`],
+      ["-czf", join(cache, `${REF}.tar.gz`), "-C", source, directory],
       { encoding: "utf8" },
     );
     assert.equal(tar.status, 0, tar.stderr);
@@ -277,20 +278,36 @@ describe("fetch-mysql-shim.sh", () => {
       MYSQL_SHIM_REF: REF,
       FAKE_LABEL: "from-tarball",
     });
-    assert.equal(result.status, 0, result.stderr);
-    assert.doesNotMatch(result.stderr, /downloading/u);
-    assert.equal(
-      readFileSync(join(target, "autoload.php"), "utf8"),
-      "from-tarball",
+    return { cache, target, result };
+  }
+
+  for (const name of ["mysql-shim", "mysql-sqlite-bridge"]) {
+    it(`builds from a cached ${name} archive of the pinned commit`, () => {
+      const { cache, target, result } = cachedLibrary(name);
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotMatch(result.stderr, /downloading/u);
+      assert.equal(
+        readFileSync(join(target, "autoload.php"), "utf8"),
+        "from-tarball",
+      );
+      assert.equal(
+        JSON.parse(readFileSync(join(target, "SOURCE.json"), "utf8")).ref,
+        REF,
+      );
+      assert.deepEqual(readdirSync(cache).sort(), [
+        `${REF}.tar.gz`,
+        "translator",
+      ]);
+    });
+  }
+
+  it("rejects a cached archive for a different commit", () => {
+    const { target, result } = cachedLibrary(
+      "mysql-sqlite-bridge",
+      "a".repeat(40),
     );
-    assert.equal(
-      JSON.parse(readFileSync(join(target, "SOURCE.json"), "utf8")).ref,
-      REF,
-    );
-    assert.deepEqual(readdirSync(cache).sort(), [
-      `${REF}.tar.gz`,
-      "translator",
-    ]);
+    assert.equal(result.status, 1);
+    assert.equal(existsSync(target), false);
   });
 
   it("fails when the pinned commit has no library", () => {
