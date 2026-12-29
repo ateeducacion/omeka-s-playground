@@ -48,16 +48,19 @@ function createFakeIndexedDb() {
             modes.push([store, mode]);
             const tx = {
               objectStore: () => ({
-                getAll() {
-                  const req = {};
-                  later(() => {
-                    req.result = [...stores.get(store)];
-                    req.onsuccess?.();
-                  });
-                  return req;
-                },
+                // The key of a record is the record itself.
+                getAll: () => ({ result: [...stores.get(store)] }),
+                getAllKeys: () => ({ result: [...stores.get(store)] }),
                 clear: () => stores.set(store, []),
-                add: (value) => stores.get(store).push(structuredClone(value)),
+                delete(key) {
+                  const rows = stores.get(store);
+                  rows.splice(rows.indexOf(key), 1);
+                },
+                add(value) {
+                  const row = structuredClone(value);
+                  stores.get(store).push(row);
+                  return { result: row };
+                },
               }),
             };
             later(() => tx.oncomplete?.());

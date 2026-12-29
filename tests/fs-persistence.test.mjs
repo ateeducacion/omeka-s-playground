@@ -38,9 +38,9 @@ test("collapseAndHydrate reads each changed file once, not once per write", asyn
   assert.equal(reads.get(path), 1);
 });
 
-// Fake IndexedDB handle: getAll() answers on the next microtask, and a
-// readwrite transaction only commits (and fires oncomplete) once release() runs,
-// standing in for a slow journal rewrite that is still in flight.
+// Fake IndexedDB handle: a readwrite transaction only commits (and fires
+// oncomplete) once release() runs, standing in for a slow save that is still in
+// flight.
 function slowPersistDb() {
   let release;
   const gate = new Promise((resolve) => {
@@ -49,30 +49,23 @@ function slowPersistDb() {
   const committed = [];
   const db = {
     transaction(_storeName, mode) {
-      let staged = [];
+      const staged = [];
       const tx = {
         objectStore: () => ({
-          getAll() {
-            const req = {};
-            queueMicrotask(() => {
-              req.result = [...committed];
-              req.onsuccess?.();
-            });
-            return req;
-          },
-          clear() {
-            staged = [];
-          },
+          getAllKeys: () => ({ result: [] }),
           add(op) {
             staged.push(op);
+            return { result: op };
           },
         }),
       };
       if (mode === "readwrite") {
         gate.then(() => {
-          committed.splice(0, committed.length, ...staged);
+          committed.push(...staged);
           tx.oncomplete?.();
         });
+      } else {
+        queueMicrotask(() => tx.oncomplete());
       }
       return tx;
     },
