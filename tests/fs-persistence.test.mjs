@@ -6,6 +6,12 @@ import {
   createJournalFlusher,
 } from "../src/runtime/fs-persistence.js";
 
+// IndexedDB tells when the result of a request is ready.
+function answered(request) {
+  queueMicrotask(() => request.onsuccess?.());
+  return request;
+}
+
 // Regression guard for the journal-flush OOM: a heavy install rewrites the same
 // (multi-MB) SQLite DB hundreds of times within one debounce window. Hydrating
 // the raw, un-collapsed op list read every write's content into memory at once →
@@ -52,7 +58,7 @@ function slowPersistDb() {
       const staged = [];
       const tx = {
         objectStore: () => ({
-          getAllKeys: () => ({ result: [] }),
+          getAllKeys: () => answered({ result: [] }),
           add(op) {
             staged.push(op);
             return { result: op };

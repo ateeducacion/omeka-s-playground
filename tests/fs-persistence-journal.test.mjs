@@ -9,6 +9,12 @@ import {
   operationTouchesPathPrefix,
 } from "../src/runtime/fs-persistence.js";
 
+// IndexedDB tells when the result of a request is ready.
+function answered(request) {
+  queueMicrotask(() => request.onsuccess?.());
+  return request;
+}
+
 // Minimal in-memory IndexedDB: one autoIncrement object store per database,
 // with request/transaction callbacks fired asynchronously as in browsers.
 function createFakeIndexedDb() {
@@ -50,7 +56,7 @@ function createFakeIndexedDb() {
               objectStore: () => ({
                 // The key of a record is the record itself.
                 getAll: () => ({ result: [...stores.get(store)] }),
-                getAllKeys: () => ({ result: [...stores.get(store)] }),
+                getAllKeys: () => answered({ result: [...stores.get(store)] }),
                 clear: () => stores.set(store, []),
                 delete(key) {
                   const rows = stores.get(store);
