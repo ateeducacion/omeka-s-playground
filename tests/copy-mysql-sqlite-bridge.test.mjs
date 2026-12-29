@@ -105,9 +105,14 @@ describe("copy-mysql-sqlite-bridge.sh", () => {
     assert.ok(!existsSync(join(target, "SOURCE.json")));
   });
 
-  it("stops when it cannot compute the checksum", () => {
+  it("stops when it cannot compute the checksum of a file", () => {
     const bin = project();
-    writeFileSync(join(bin, "shasum"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    // It fails with a file, and not with what comes through a pipe.
+    writeFileSync(
+      join(bin, "shasum"),
+      '#!/bin/sh\n[ $# -eq 2 ] || exit 1\nprintf "%064d  -\\n" 0\n',
+      { mode: 0o755 },
+    );
     const { result, target } = run(project(), {
       MYSQL_SQLITE_BRIDGE_DIR: library(join(project(), "checkout")),
       PATH: `${bin}:${process.env.PATH}`,
