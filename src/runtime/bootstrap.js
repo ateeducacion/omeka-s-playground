@@ -1870,7 +1870,7 @@ export async function prepareOmekaRuntimeFilesystem({
   });
   await linkMutableFilesDir(php);
 
-  // The library ships inside the core bundle (scripts/fetch-mysql-sqlite-bridge.sh). Say
+  // The library ships inside the core bundle (scripts/copy-mysql-sqlite-bridge.sh). Say
   // so here if it is missing, instead of failing on the first query.
   const shim = await php.analyzePath(MYSQL_SHIM_AUTOLOAD_PATH);
   if (!shim.exists) {

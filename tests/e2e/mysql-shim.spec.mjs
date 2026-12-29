@@ -11,19 +11,17 @@ import {
   waitForRuntimeReady,
 } from "./helpers/probe.mjs";
 
-// Which library answers, and what it answers. The bundle has the version of
-// mysql-sqlite-bridge/composer.lock. To try another one before its release:
+// Which library answers, and what it answers. The bundle has the npm package
+// @erseco/mysql-sqlite-bridge. To try a version of it before its release:
 //
 //   MYSQL_SQLITE_BRIDGE_DIR=<checkout> make bundle
 //   MYSQL_SQLITE_BRIDGE_DIR=<checkout> npx playwright test tests/e2e/mysql-shim.spec.mjs
 test.describe.configure({ timeout: 300_000 });
 
-const lock = JSON.parse(
-  readFileSync(repoPath("mysql-sqlite-bridge/composer.lock"), "utf8"),
-);
-const expectedRef = process.env.MYSQL_SQLITE_BRIDGE_DIR
+const lock = JSON.parse(readFileSync(repoPath("package-lock.json"), "utf8"));
+const expectedVersion = process.env.MYSQL_SQLITE_BRIDGE_DIR
   ? "local"
-  : lock.packages[0].dist.reference;
+  : lock.packages["node_modules/@erseco/mysql-sqlite-bridge"].version;
 test.beforeAll(({ browserName: _ }, info) => packProbeModule(info));
 
 test("Omeka's connection runs on the library that the bundle was built with", async ({
@@ -37,8 +35,8 @@ test("Omeka's connection runs on the library that the bundle was built with", as
   expect(driver).toBe("MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver");
   expect(library.file).toBe("/www/omeka/mysql-shim/src/Engine.php");
   expect(library.source).toEqual({
-    repository: "erseco/mysql-sqlite-bridge",
-    ref: expectedRef,
+    package: "@erseco/mysql-sqlite-bridge",
+    version: expectedVersion,
     sha256: library.sha256,
   });
   expect(library.statements).toBeGreaterThan(0);

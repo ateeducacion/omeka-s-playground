@@ -30,13 +30,3 @@ updates:
     labels:
       - "dependencies"
       - "github-actions"
-
-  # MySQL SQLite Bridge, the library that runs Omeka S's MySQL statements on SQLite.
-  - package-ecosystem: "composer"
-    directory: "/mysql-sqlite-bridge"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "composer"

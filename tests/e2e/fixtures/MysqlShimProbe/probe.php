@@ -19,7 +19,7 @@ foreach (json_decode($_GET['statements'] ?? '[]', true) as $sql) {
     }
 }
 
-// The same checksum as scripts/fetch-mysql-sqlite-bridge.sh, over the files that are here now.
+// The same checksum as scripts/copy-mysql-sqlite-bridge.sh, over the files that are here now.
 function installedChecksum(string $directory): string
 {
     $files = [];

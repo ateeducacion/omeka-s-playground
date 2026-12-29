@@ -18,7 +18,7 @@ OMEKA_REF_BRANCH ?=
 #   make bundle OMEKA_VERSION=4.3.0 OMEKA_REF=https://github.com/<org>/omeka-s.git OMEKA_REF_BRANCH=<branch>
 #   MYSQL_SQLITE_BRIDGE_DIR=<checkout of the library> make bundle
 #                         Bundle a local checkout of MySQL SQLite Bridge instead
-#                         of the version of mysql-sqlite-bridge/composer.lock
+#                         of the npm package @erseco/mysql-sqlite-bridge
 
 .PHONY: help up deps build-version prepare bundle bundle-all bundle-4.1.1 bundle-4.2.1 bundle-4.3.0 bundle-develop serve clean reset test coverage test-mutation lint format
 

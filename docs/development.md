@@ -229,22 +229,22 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/`. Omeka S itsel
 is packed as it is released, except that 4.1.1 and 4.2.1 lose the line that asks
 Google for fonts in three templates.
 
-- `scripts/fetch-mysql-sqlite-bridge.sh` installs the version of
-  `mysql-sqlite-bridge/composer.lock` with Composer, and copies what the runtime
-  needs. Dependabot opens a pull request for each release of the library.
+- `scripts/copy-mysql-sqlite-bridge.sh` copies what the runtime needs of the npm
+  package `@erseco/mysql-sqlite-bridge`. Dependabot opens a pull request for each
+  release of the library.
 - To build from a local checkout of the library:
 
   ```bash
   MYSQL_SQLITE_BRIDGE_DIR=/path/to/mysql-sqlite-bridge make bundle
   ```
 
-- `/www/omeka/mysql-shim/SOURCE.json` tells which commit a bundle has, with a
+- `/www/omeka/mysql-shim/SOURCE.json` tells which version a bundle has, with a
   checksum of the library's PHP files.
 
 ### Tests
 
 ```bash
-node --test tests/database.test.mjs tests/fetch-mysql-sqlite-bridge.test.mjs
+node --test tests/database.test.mjs tests/copy-mysql-sqlite-bridge.test.mjs
 npx playwright test tests/e2e/database.spec.mjs tests/e2e/legacy-database.spec.mjs
 ```
 
@@ -260,8 +260,7 @@ npx playwright test --browser=all tests/e2e/mysql-shim.spec.mjs \
 ```
 
 In CI, the job `e2e-database` runs these three files in Chromium, Firefox and
-WebKit. In a pull request, a branch of the library can be tried by requiring
-`dev-<branch>` in `mysql-sqlite-bridge/`.
+WebKit.
 
 ## Exclusive scope ownership
 

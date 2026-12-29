@@ -16,7 +16,7 @@
 #                     built from git, else develop).
 #   MYSQL_SQLITE_BRIDGE_DIR
 #                     Local checkout of MySQL SQLite Bridge to bundle instead of
-#                     the version of mysql-sqlite-bridge/composer.lock.
+#                     the npm package @erseco/mysql-sqlite-bridge.
 
 set -eu
 
@@ -121,7 +121,7 @@ perl -0pi -e "s/\\n\\\$this->headLink\\(\\)->prependStylesheet\\('\\/\\/fonts\\.
 
 # Omeka S runs its MySQL code on SQLite through MySQL SQLite Bridge, bundled
 # at /www/omeka/mysql-shim.
-"$SCRIPT_DIR/fetch-mysql-sqlite-bridge.sh" "$OMEKA_STAGE/mysql-shim"
+"$SCRIPT_DIR/copy-mysql-sqlite-bridge.sh" "$OMEKA_STAGE/mysql-shim"
 
 if [ ! -d "$OMEKA_STAGE/vendor" ]; then
   if command -v composer >/dev/null 2>&1; then
