@@ -71,7 +71,8 @@ async function saveSite(page, scope, files) {
   );
 }
 
-// Database files of the scope's journal, with a checksum of their contents.
+// Database files of the scope's journal, with a checksum of their contents, or
+// with their id if they are saved in blocks.
 function savedDatabases(page, scope) {
   return page.evaluate(async (scope) => {
     const db = await new Promise((resolve, reject) => {
@@ -86,8 +87,10 @@ function savedDatabases(page, scope) {
     });
     db.close();
     const files = {};
-    for (const { operation, path, data } of ops) {
-      if (operation === "WRITE" && path.endsWith(".sqlite")) {
+    for (const { operation, path, data, blocksId } of ops) {
+      if (operation === "WRITE" && blocksId) {
+        files[path] = blocksId;
+      } else if (operation === "WRITE" && path.endsWith(".sqlite")) {
         const hash = await crypto.subtle.digest("SHA-256", data);
         files[path] = [...new Uint8Array(hash)]
           .map((byte) => byte.toString(16).padStart(2, "0"))
