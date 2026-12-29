@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Omeka runs its own MySQL code against the mysql-shim Doctrine driver, with
+// Omeka runs its own MySQL code against the Doctrine driver of MySQL SQLite Bridge, with
 // the data in a SQLite file (ADR-0038). These flows go through the real admin UI
 // in the nested runtime frame; the journal in IndexedDB shows which database
 // file the scope actually holds.

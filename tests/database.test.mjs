@@ -40,7 +40,7 @@ describe("database (ADR-0038)", () => {
         'password = ""',
         'dbname = "omeka"',
         'host = ""',
-        'driverClass = "MysqlShim\\Doctrine\\Dbal2\\Driver"',
+        'driverClass = "MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver"',
         'path = "/persist/mutable/db/omeka.mysql.sqlite"',
         'driverOptions.pragmas.0 = "journal_mode = WAL"',
         "",

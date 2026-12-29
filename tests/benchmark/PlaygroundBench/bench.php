@@ -94,7 +94,7 @@ $operations = [
 $operations['seed'] = fn () => $seed((int) $_GET['items']);
 
 $op = $_GET['op'];
-// mysql-shim counts the statements that SQLite ran directly and the translated ones.
+// The library counts the statements that SQLite ran directly and the translated ones.
 $connection = $db->getWrappedConnection();
 $stats = fn () => method_exists($connection, 'engine') ? $connection->engine()->stats() : [];
 $before = $stats();

@@ -83,16 +83,16 @@ OPcache's file cache is on by default (`"opcache": true` in `playground.config.j
 
 ### Database
 
-There is no database server. Omeka S runs its own MySQL code, and a small PHP library, [mysql-shim](https://github.com/erseco/mysql-shim), runs it on a SQLite file ([ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md)). Modules send the same SQL as on a MySQL server.
+There is no database server. Omeka S runs its own MySQL code, and a PHP library, [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge), runs it on a SQLite file ([ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md)). Modules send the same SQL as on a MySQL server.
 
-It is not MySQL. What a site can notice, with mysql-shim 0.2.4:
+It is not MySQL. What a site can notice:
 
 - Searches by a part of a text, and lists sorted by a text, ignore the case and the accents, as in MySQL. "Is exactly", `=` in a module's SQL and unique values ignore only the case of the letters without accents: `Jose` is not `José`.
 - Full-text search ignores the accents, and finds whole words of three letters or more, without the 36 stop words of MySQL. It has no relevance order.
 - `VARCHAR` lengths and the range of numbers are not enforced, and there is one connection, so nothing ever waits for a lock.
 - Geometries can be stored and read back, but there are no other spatial functions and no spatial indexes: see the Mapping module in [ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md).
 
-The library lists [every known difference](https://github.com/erseco/mysql-shim/blob/v0.2.4/README.md#known-differences-from-mysql).
+The library lists [every known difference](https://github.com/erseco/mysql-sqlite-bridge/blob/main/docs/known-differences.md).
 
 ### Make targets
 
@@ -173,7 +173,7 @@ See [blueprint.json](docs/blueprint-json.md) for every field and the [shared sch
 |-----------|------|
 | [@php-wasm/web](https://github.com/WordPress/wordpress-playground) | PHP 8.1–8.5 compiled to WebAssembly (WordPress Playground runtime) |
 | [Omeka S](https://omeka.org/s/) | The digital collections platform being served |
-| [mysql-shim](https://github.com/erseco/mysql-shim) | Runs Omeka's MySQL statements on SQLite |
+| [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge) | Runs Omeka's MySQL statements on SQLite |
 | [Service Workers](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) | Intercept HTTP requests and route them to the WASM runtime |
 | [esbuild](https://esbuild.github.io/) | Bundles the PHP worker and @php-wasm dependencies |
 | [fflate](https://github.com/101arrowz/fflate) | ZIP extraction for the Omeka core bundle |

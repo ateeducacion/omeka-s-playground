@@ -201,8 +201,8 @@ checked first, before the command reaches `exec()`.
 ## Database
 
 Omeka S runs its own MySQL code against a SQLite file, through the library
-[mysql-shim](https://github.com/erseco/mysql-shim) and its Doctrine DBAL 2.13
-driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md);
+[MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge) and its
+Doctrine DBAL 2.13 driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md);
 [measurements](performance.md)).
 
 ### Runtime
@@ -213,7 +213,7 @@ driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md);
 - `/internal/shared/preload/mysql-shim.php` makes php-wasm load the library's
   autoloader before every web and CLI script.
 - `config/local.config.php` replaces the service `Omeka\Environment`, because
-  Omeka asks for two extensions that php-wasm does not have. mysql-shim takes the
+  Omeka asks for two extensions that php-wasm does not have. The library takes the
   place of `pdo_mysql`, and the `finfo` class of the prepend file that of
   `fileinfo`. The other checks still run.
 - `/persist/mutable/db/omeka.sqlite` is the database of a site made with the
@@ -229,46 +229,39 @@ Every core bundle carries the library at `/www/omeka/mysql-shim/`. Omeka S itsel
 is packed as it is released, except that 4.1.1 and 4.2.1 lose the line that asks
 Google for fonts in three templates.
 
-- `scripts/fetch-mysql-shim.sh` downloads the commit of
-  [mysql-shim](https://github.com/erseco/mysql-shim) pinned in
-  `MYSQL_SHIM_PINNED_REF` (a full SHA, the only place it is set) and runs its `bin/build-dist.sh`. Downloads are cached under
-  `.cache/mysql-shim/`. The build step needs `php` on `PATH` (or `PHP=<binary>`).
-- The pin names a commit of that repository's `main`. To take a newer library,
-  move it to another commit of `main` (one of a branch may stop being
-  downloadable after a squash merge), rebuild the bundles and rerun
-  `tests/e2e/database.spec.mjs`.
-- To build from a local checkout of the library, without downloading:
+- `scripts/fetch-mysql-sqlite-bridge.sh` installs the version of
+  `mysql-sqlite-bridge/composer.lock` with Composer, and copies what the runtime
+  needs. Dependabot opens a pull request for each release of the library.
+- To build from a local checkout of the library:
 
   ```bash
-  MYSQL_SHIM_DIR=/path/to/mysql-shim make bundle
+  MYSQL_SQLITE_BRIDGE_DIR=/path/to/mysql-sqlite-bridge make bundle
   ```
 
-- `MYSQL_SHIM_REF=<full commit SHA>` tries another commit without editing the
-  script.
 - `/www/omeka/mysql-shim/SOURCE.json` tells which commit a bundle has, with a
   checksum of the library's PHP files.
 
 ### Tests
 
 ```bash
-node --test tests/database.test.mjs tests/fetch-mysql-shim.test.mjs
+node --test tests/database.test.mjs tests/fetch-mysql-sqlite-bridge.test.mjs
 npx playwright test tests/e2e/database.spec.mjs tests/e2e/legacy-database.spec.mjs
 ```
 
 `tests/e2e/mysql-shim.spec.mjs` checks that Omeka runs on the library that the
 bundle was built with, and compares statements, and items in several languages,
-with the answers of MySQL 8.4. To try a commit of mysql-shim before its release:
+with the answers of MySQL 8.4. To try the library before its release:
 
 ```bash
-export MYSQL_SHIM_REF=<full commit SHA>
+export MYSQL_SQLITE_BRIDGE_DIR=/path/to/mysql-sqlite-bridge
 make bundle
 npx playwright test --browser=all tests/e2e/mysql-shim.spec.mjs \
   tests/e2e/database.spec.mjs tests/e2e/legacy-database.spec.mjs
 ```
 
 In CI, the job `e2e-database` runs these three files in Chromium, Firefox and
-WebKit with the pinned library. Its `MYSQL_SHIM_REF` does the same as above in a
-pull request; the published bundles always have the pinned commit.
+WebKit. In a pull request, a branch of the library can be tried by requiring
+`dev-<branch>` in `mysql-sqlite-bridge/`.
 
 ## Exclusive scope ownership
 
