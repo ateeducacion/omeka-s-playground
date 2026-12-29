@@ -19,7 +19,7 @@ foreach (json_decode($_GET['statements'] ?? '[]', true) as $sql) {
     }
 }
 
-// The same checksum as scripts/fetch-mysql-shim.sh, over the files that are here now.
+// The same checksum as scripts/fetch-mysql-sqlite-bridge.sh, over the files that are here now.
 function installedChecksum(string $directory): string
 {
     $files = [];
@@ -40,7 +40,7 @@ function installedChecksum(string $directory): string
 $library = null;
 $connection->connect();
 $wrapped = $connection->getWrappedConnection();
-if ($wrapped instanceof MysqlShim\Doctrine\Dbal2\Connection) {
+if ($wrapped instanceof MysqlSqliteBridge\Doctrine\Dbal2\Connection) {
     $engine = $wrapped->engine();
     $file = (new ReflectionClass($engine))->getFileName();
     $directory = dirname($file, 2);

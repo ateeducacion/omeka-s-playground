@@ -14,8 +14,9 @@
 #                     own source.
 #   OMEKA_REF_BRANCH  Branch of OMEKA_REF (default: the one of a version
 #                     built from git, else develop).
-#   MYSQL_SHIM_DIR    Local checkout of mysql-shim to bundle instead of the
-#                     pinned commit (see scripts/fetch-mysql-shim.sh).
+#   MYSQL_SQLITE_BRIDGE_DIR
+#                     Local checkout of MySQL SQLite Bridge to bundle instead of
+#                     the version of mysql-sqlite-bridge/composer.lock.
 
 set -eu
 
@@ -118,9 +119,9 @@ perl -0pi -e "s/\\n\\\$this->headLink\\(\\)->prependStylesheet\\('\\/\\/fonts\\.
   "$OMEKA_STAGE/application/view/layout/layout.phtml" \
   "$OMEKA_STAGE/application/view/common/user-bar.phtml"
 
-# Omeka S runs its MySQL code on SQLite through the mysql-shim library, bundled
+# Omeka S runs its MySQL code on SQLite through MySQL SQLite Bridge, bundled
 # at /www/omeka/mysql-shim.
-"$SCRIPT_DIR/fetch-mysql-shim.sh" "$OMEKA_STAGE/mysql-shim"
+"$SCRIPT_DIR/fetch-mysql-sqlite-bridge.sh" "$OMEKA_STAGE/mysql-shim"
 
 if [ ! -d "$OMEKA_STAGE/vendor" ]; then
   if command -v composer >/dev/null 2>&1; then

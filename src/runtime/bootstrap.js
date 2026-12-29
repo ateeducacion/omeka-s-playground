@@ -159,7 +159,7 @@ return [
     ],
     'service_manager' => [
         'factories' => [
-            // Omeka asks for two extensions that php-wasm does not have: mysql-shim
+            // Omeka asks for two extensions that php-wasm does not have: the library
             // takes the place of pdo_mysql, and the prepend file that of fileinfo.
             'Omeka\\Environment' => function ($services) {
                 return new class ($services->get('Omeka\\Connection'), $services->get('Omeka\\Settings')) extends \\Omeka\\Stdlib\\Environment {
@@ -1870,7 +1870,7 @@ export async function prepareOmekaRuntimeFilesystem({
   });
   await linkMutableFilesDir(php);
 
-  // The library ships inside the core bundle (scripts/fetch-mysql-shim.sh). Say
+  // The library ships inside the core bundle (scripts/fetch-mysql-sqlite-bridge.sh). Say
   // so here if it is missing, instead of failing on the first query.
   const shim = await php.analyzePath(MYSQL_SHIM_AUTOLOAD_PATH);
   if (!shim.exists) {

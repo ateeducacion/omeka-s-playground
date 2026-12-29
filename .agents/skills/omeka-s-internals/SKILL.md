@@ -16,7 +16,7 @@ Read [development](../../../docs/development.md) when working on local tooling.
 ## Boot and installation
 
 - Core lives at `/www/omeka`; mutable database, config, uploads, addons, and state live under `/persist` and are journaled per tab.
-- The database is a SQLite file at `/persist/mutable/db/omeka.mysql.sqlite`. `buildDatabaseIni()` names the mysql-shim driver, which runs Omeka's MySQL statements on it; never use `:memory:` because each PHP request is a fresh lifecycle.
+- The database is a SQLite file at `/persist/mutable/db/omeka.mysql.sqlite`. `buildDatabaseIni()` names the driver of MySQL SQLite Bridge, which runs Omeka's MySQL statements on it; never use `:memory:` because each PHP request is a fresh lifecycle.
 - Generated `local.config.php` owns playground-specific installer tasks, file paths, logging, thumbnailing, synchronous jobs, CLI execution, and media ingestion. Extend that configuration instead of patching unrelated core services.
 - Installation scripts must require `/www/omeka/bootstrap.php` before initializing `Omeka\Mvc\Application`. Requiring only `vendor/autoload.php` bypasses Omeka's patched Doctrine proxy loader and can fail on proxy auto-generation mode `-1`.
 - Check `Omeka\Status::isInstalled()` before running the installer. Keep install and later provisioning idempotent.
@@ -59,7 +59,7 @@ Prefer `ApiManager` for resources. Use Doctrine repositories for existence check
 ## SQLite and WASM constraints
 
 - Keep the SQLite database as a persistent MEMFS file and preserve the readonly-core/mutable-overlay split.
-- Addon SQL stays as written for MySQL. If a statement fails, report or fix it in [mysql-shim](https://github.com/erseco/mysql-shim); spatial functions are not supported.
+- Addon SQL stays as written for MySQL. If a statement fails, report or fix it in [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge); spatial functions are not supported.
 - PHP outbound networking is controlled by the playground proxy/allowlist. Addon downloads occur browser-side; do not assume `file_get_contents()` or raw sockets can reach arbitrary hosts.
 - Media URLs are downloaded into a cached playground file before Omeka's custom media ingester runs. Keep untrusted archive paths and media filenames validated.
 - Each PHP execution is stateless apart from files, database, and sessions. Do not rely on PHP globals or open Doctrine connections surviving the next request.

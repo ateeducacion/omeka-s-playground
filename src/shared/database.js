@@ -1,5 +1,5 @@
 // The database of the runtime: Omeka S runs its own MySQL code, and the
-// mysql-shim Doctrine driver bundled in the core runs it on a SQLite file.
+// Doctrine driver of MySQL SQLite Bridge, bundled in the core runs it on a SQLite file.
 // See docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md.
 
 // The name ends in ".sqlite": fs-persistence skips the rollback journal next
@@ -26,7 +26,7 @@ export function buildDatabaseIni() {
     // The name MySQL statements see (DATABASE(), information_schema).
     'dbname = "omeka"',
     'host = ""',
-    'driverClass = "MysqlShim\\Doctrine\\Dbal2\\Driver"',
+    'driverClass = "MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver"',
     `path = "${PLAYGROUND_DB_PATH}"`,
     // The library's driver runs these before anything else.
     'driverOptions.pragmas.0 = "journal_mode = WAL"',

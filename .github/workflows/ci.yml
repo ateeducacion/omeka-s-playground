@@ -91,14 +91,11 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # The database tests in the three browser engines, with the mysql-shim that
-  # the published bundles have. To try one that is not released, set
-  # MYSQL_SHIM_REF to its full commit: only this job changes.
+  # The database tests in the three browser engines, with the library of
+  # mysql-sqlite-bridge/composer.lock, as the published bundles.
   e2e-database:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      MYSQL_SHIM_REF: ""
     steps:
       - uses: actions/checkout@v7
 

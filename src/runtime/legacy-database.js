@@ -81,7 +81,7 @@ $convert = function (string $root, string $legacyPath, string $databasePath): vo
 
   $convertedPath = tempnam(sys_get_temp_dir(), 'omeka');
   $converted = DriverManager::getConnection([
-    'driverClass' => 'MysqlShim\\Doctrine\\Dbal2\\Driver',
+    'driverClass' => 'MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver',
     'path' => $convertedPath,
     'dbname' => 'omeka',
   ]);

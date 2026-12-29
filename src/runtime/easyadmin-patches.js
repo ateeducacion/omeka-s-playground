@@ -7,7 +7,7 @@ export function patchEasyAdminGitLabArchiveFallback(rawPhp) {
 
 // The database backup asks the wrapped connection for unbuffered rows with a
 // constant that only exists with ext-pdo_mysql, which PHP WASM lacks.
-// mysql-shim accepts the attribute by its number.
+// MySQL SQLite Bridge accepts the attribute by its number.
 export function patchEasyAdminDatabaseBackup(rawPhp) {
   return String(rawPhp).replaceAll(
     "\\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY",

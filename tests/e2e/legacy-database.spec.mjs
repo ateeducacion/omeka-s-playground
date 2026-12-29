@@ -125,7 +125,7 @@ test("a site saved on the native SQLite platform is converted, and its old datab
     "SELECT INDEX_NAME, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_NAME = 'mysql_shim_probe' AND INDEX_NAME = 'label'",
     "INSERT INTO mysql_shim_probe (property_id, label, price, ratio) VALUES (999999, 'x', 1, 1)",
   ]);
-  expect(driver).toBe("MysqlShim\\Doctrine\\Dbal2\\Driver");
+  expect(driver).toBe("MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver");
   expect(answers).toEqual([
     [["Editora Núñez", "editor"]],
     [

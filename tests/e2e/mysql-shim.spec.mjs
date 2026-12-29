@@ -11,22 +11,22 @@ import {
   waitForRuntimeReady,
 } from "./helpers/probe.mjs";
 
-// Which mysql-shim answers, and what it answers. The bundle has the library that
-// scripts/fetch-mysql-shim.sh pins, or the commit of MYSQL_SHIM_REF, to try one
-// before its release:
+// Which library answers, and what it answers. The bundle has the version of
+// mysql-sqlite-bridge/composer.lock. To try another one before its release:
 //
-//   MYSQL_SHIM_REF=<commit> make bundle
-//   MYSQL_SHIM_REF=<commit> npx playwright test tests/e2e/mysql-shim.spec.mjs
+//   MYSQL_SQLITE_BRIDGE_DIR=<checkout> make bundle
+//   MYSQL_SQLITE_BRIDGE_DIR=<checkout> npx playwright test tests/e2e/mysql-shim.spec.mjs
 test.describe.configure({ timeout: 300_000 });
 
-const expectedRef =
-  process.env.MYSQL_SHIM_REF ||
-  readFileSync(repoPath("scripts/fetch-mysql-shim.sh"), "utf8").match(
-    /^MYSQL_SHIM_PINNED_REF="([0-9a-f]{40})"$/mu,
-  )[1];
+const lock = JSON.parse(
+  readFileSync(repoPath("mysql-sqlite-bridge/composer.lock"), "utf8"),
+);
+const expectedRef = process.env.MYSQL_SQLITE_BRIDGE_DIR
+  ? "local"
+  : lock.packages[0].dist.reference;
 test.beforeAll(({ browserName: _ }, info) => packProbeModule(info));
 
-test("Omeka's connection runs on the mysql-shim that the bundle was built with", async ({
+test("Omeka's connection runs on the library that the bundle was built with", async ({
   page,
   baseURL,
 }) => {
@@ -34,10 +34,10 @@ test("Omeka's connection runs on the mysql-shim that the bundle was built with",
   const { driver, library, answers } = await probe(page, [
     "SELECT COUNT(*) FROM mysql_shim_probe",
   ]);
-  expect(driver).toBe("MysqlShim\\Doctrine\\Dbal2\\Driver");
+  expect(driver).toBe("MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver");
   expect(library.file).toBe("/www/omeka/mysql-shim/src/Engine.php");
   expect(library.source).toEqual({
-    repository: "erseco/mysql-shim",
+    repository: "erseco/mysql-sqlite-bridge",
     ref: expectedRef,
     sha256: library.sha256,
   });
