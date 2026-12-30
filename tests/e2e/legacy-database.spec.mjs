@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import {
@@ -151,6 +152,32 @@ test("a site saved on the native SQLite platform is converted, and its old datab
   await expect(log).toContainText("Bootstrap complete");
   await expect(log).not.toContainText("Converted the database");
   await expectItems(page, "/admin/item?sort_by=id&sort_order=asc", TITLES);
+});
+
+// The fork did not look at the length of a text, and the library does.
+test("a text longer than its column is converted whole", async ({
+  page,
+  baseURL,
+}, info) => {
+  const path = info.outputPath("long-text.sqlite");
+  writeFileSync(path, legacyDatabase);
+  const legacy = new DatabaseSync(path);
+  legacy.exec(
+    "UPDATE user SET name = printf('%.191c', 'x') WHERE email = 'editor@example.com'",
+  );
+  legacy.close();
+  await saveSite(page, "long-text", { [LEGACY_DB]: readFileSync(path) });
+
+  await bootWithProbe(page, baseURL, "scope=long-text&");
+  await expect(page.locator("#log-panel")).toContainText(
+    "Converted the database of a site",
+  );
+  const { answers } = await probe(page, [
+    "SELECT CHAR_LENGTH(name) FROM user WHERE email = 'editor@example.com'",
+    // what is written from now on has to fit
+    "UPDATE user SET name = REPEAT('y', 191) WHERE email = 'editor@example.com'",
+  ]);
+  expect(answers).toEqual([[[191]], { error: 1406 }]);
 });
 
 test("a saved site that cannot be converted stays as it is until the user resets it", async ({
