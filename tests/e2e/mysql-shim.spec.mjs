@@ -60,7 +60,7 @@ test("statements give what MySQL 8.4 gives", async ({ page, baseURL }) => {
         [5, 4],
       ],
     ],
-    ["SELECT 5.5 % 2", [[1.5]]],
+    ["SELECT 5.5 % 2", [["1.5"]]],
     // texts, without minding the accents: rows, totals and order
     [
       "SELECT p.label FROM mysql_shim_probe p WHERE p.label LIKE '%album%'",

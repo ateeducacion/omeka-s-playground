@@ -88,9 +88,9 @@ There is no database server. Omeka S runs its own MySQL code, and a PHP library,
 It is not MySQL. What a site can notice:
 
 - Searches by a part of a text, and lists sorted by a text, ignore the case and the accents, as in MySQL. "Is exactly", `=` in a module's SQL and unique values ignore only the case of the letters without accents: `Jose` is not `José`.
-- Full-text search ignores the accents, and finds whole words of three letters or more, without the 36 stop words of MySQL. It has no relevance order.
-- `VARCHAR` lengths and the range of numbers are not enforced, and there is one connection, so nothing ever waits for a lock.
-- Geometries can be stored and read back, but there are no other spatial functions and no spatial indexes: see the Mapping module in [ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md).
+- Full-text search finds and ranks as InnoDB does with its default settings: whole words of three letters or more, without its 36 stop words.
+- The range of a number is not enforced, and there is one connection, so nothing ever waits for a lock.
+- Geometries can be stored, read back and searched around a place, but most of the other spatial functions are missing, and there are no spatial indexes: see the Mapping module in [ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md).
 
 The library lists [every known difference](https://github.com/erseco/mysql-sqlite-bridge/blob/main/docs/known-differences.md).
 

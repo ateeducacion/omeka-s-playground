@@ -79,10 +79,12 @@ database of every site made before it, with only a line in the log.
   the connection now keeps SQLite's statistics. All the numbers are in
   [performance](../../performance.md).
 - Mapping works in part since mysql-shim 0.2.0: markers and shapes can be added,
-  changed, read through the API and shown on maps. What asks SQL for a distance
-  fails with an error, because `ST_Buffer()` and `ST_Intersects()` do not exist:
-  the search around a place, and copying coordinates in batch. DataTypeGeometry
-  and Cartography need the same functions.
+  changed, read through the API and shown on maps. Since 0.4.0 of the library, which
+  has `ST_Buffer()` and `ST_Intersects()`, so do the search around a place and copying
+  coordinates in batch. The block of grouped maps still fails, because it asks for
+  `ST_Collect()`. In DataTypeGeometry and Cartography, geometries can be drawn, changed
+  and removed, and their searches fail: they need `ST_Distance_Sphere()`, `MBRContains()`
+  and others that the library does not have.
 - Going back to a playground from before this decision loses the converted sites:
   that version resets a tab that has the file of the other database mode.
 

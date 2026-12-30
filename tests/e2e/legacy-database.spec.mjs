@@ -132,9 +132,9 @@ test("a site saved on the native SQLite platform is converted, and its old datab
   expect(answers).toEqual([
     [["Editora Núñez", "editor"]],
     [
-      ["zebra", 2.5, 2.5],
-      ["Álbum", 3.5, 3.5],
-      ["beta", 4.5, 4.5],
+      ["zebra", "2.50", 2.5],
+      ["Álbum", "3.50", 3.5],
+      ["beta", "4.50", 4.5],
     ],
     [["label", "label"]],
     { error: 1452 },
