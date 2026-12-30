@@ -84,6 +84,8 @@ $convert = function (string $root, string $legacyPath, string $databasePath): vo
     'driverClass' => 'MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver',
     'path' => $convertedPath,
     'dbname' => 'omeka',
+    // The fork did not look at the length of a text: what the site has is copied whole.
+    'driverOptions' => ['pragmas' => ['ignore_check_constraints = ON']],
   ]);
   foreach (array_filter(array_map('trim', explode(';', file_get_contents("$root/application/data/install/schema.sql")))) as $statement) {
     $converted->executeStatement($statement);

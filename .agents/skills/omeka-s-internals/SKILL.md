@@ -59,7 +59,7 @@ Prefer `ApiManager` for resources. Use Doctrine repositories for existence check
 ## SQLite and WASM constraints
 
 - Keep the SQLite database as a persistent MEMFS file and preserve the readonly-core/mutable-overlay split.
-- Addon SQL stays as written for MySQL. If a statement fails, report or fix it in [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge); spatial functions are not supported.
+- Addon SQL stays as written for MySQL. If a statement fails, report or fix it in [MySQL SQLite Bridge](https://github.com/erseco/mysql-sqlite-bridge); it has only some of the spatial functions.
 - PHP outbound networking is controlled by the playground proxy/allowlist. Addon downloads occur browser-side; do not assume `file_get_contents()` or raw sockets can reach arbitrary hosts.
 - Media URLs are downloaded into a cached playground file before Omeka's custom media ingester runs. Keep untrusted archive paths and media filenames validated.
 - Each PHP execution is stateless apart from files, database, and sessions. Do not rely on PHP globals or open Doctrine connections surviving the next request.
