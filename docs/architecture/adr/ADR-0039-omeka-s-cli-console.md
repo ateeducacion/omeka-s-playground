@@ -77,5 +77,16 @@ files or start another PHP process.
   would take the site down.
 - **Keep one runtime warm.** Faster, but it holds at least 128 MB and has to be
   kept in step with the site. It can be added later.
+- **More from the `@php-wasm` packages.** The console already uses `php.cli()`,
+  `PHPResponse` and `php.exit()` of `@php-wasm/universal`. From the rest:
+  - `splitShellCommand()` of `@php-wasm/util` drops empty arguments, so
+    `site:update x --summary ""` would lose its value, and accepts quotes that are
+    not closed.
+  - `proxyFileSystem()` of `@php-wasm/universal` shares folders between two
+    runtimes. It could replace the extraction of the core for each command. It
+    was not tried: writes would reach the live site at once, so it does not fit
+    `/persist`, where a failed command must change nothing.
+  - `sandboxedSpawnHandlerFactory()` runs any PHP script, without the allowlist
+    of this project, and `@php-wasm/cli-util` is for CLIs on Node.
 - **A tab in the side panel.** Its 340 px are too narrow for the tables.
 - **xterm.js.** A dependency for features that single commands do not use.
