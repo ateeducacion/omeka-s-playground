@@ -61,6 +61,11 @@ test("statements give what MySQL 8.4 gives", async ({ page, baseURL }) => {
       ],
     ],
     ["SELECT 5.5 % 2", [["1.5"]]],
+    // The centre of a group of markers in Mapping.
+    [
+      "SELECT ST_AsText(ST_Centroid(ST_ConvexHull(ST_Collect(Point(id, property_id))))) FROM mysql_shim_probe",
+      [["POINT(2 1)"]],
+    ],
     // texts, without minding the accents: rows, totals and order
     [
       "SELECT p.label FROM mysql_shim_probe p WHERE p.label LIKE '%album%'",
