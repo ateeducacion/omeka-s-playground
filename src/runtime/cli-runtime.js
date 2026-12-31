@@ -81,14 +81,24 @@ function buildCliArgv(commandSpec) {
   return [...commandSpec.argv];
 }
 
+/**
+ * Run one command in a PHP runtime of its own, over a copy of `/persist`.
+ *
+ * `files` are written into that runtime before the command starts, and
+ * `shouldCopyBack` decides from the exit code whether its `/persist` replaces
+ * the one of the main runtime.
+ */
 export async function executeCliCommandInRuntime({
   appBaseUrl,
   blueprint,
   commandSpec,
   config,
+  files = {},
   mainPhp,
+  omekaVersion,
   runtime,
   runtimeId,
+  shouldCopyBack = () => true,
   spawnOptions = {},
 }) {
   if (commandSpec.kind === "builtin") {
@@ -104,37 +114,49 @@ export async function executeCliCommandInRuntime({
     phpCorsProxyUrl: config.phpCorsProxyUrl || null,
   });
 
-  await cliPhp.refresh();
+  try {
+    await cliPhp.refresh();
 
-  const mainRawPhp = mainPhp._php;
-  const cliRawPhp = cliPhp._php;
+    const mainRawPhp = mainPhp._php;
+    const cliRawPhp = cliPhp._php;
 
-  await prepareOmekaRuntimeFilesystem({
-    blueprint,
-    config,
-    php: cliPhp,
-    runtimeId,
-  });
+    await prepareOmekaRuntimeFilesystem({
+      blueprint,
+      config,
+      omekaVersion,
+      php: cliPhp,
+      runtimeId,
+    });
 
-  copyTree(mainRawPhp, cliRawPhp, "/persist", { resetTarget: true });
-  await mountPersistedAddons({ php: cliPhp, omekaRoot: OMEKA_ROOT });
+    copyTree(mainRawPhp, cliRawPhp, "/persist", { resetTarget: true });
+    await mountPersistedAddons({ php: cliPhp, omekaRoot: OMEKA_ROOT });
+    for (const [path, bytes] of Object.entries(files)) {
+      cliRawPhp.writeFile(path, bytes);
+    }
 
-  const streamed = await cliRawPhp.cli(buildCliArgv(commandSpec), {
-    cwd: spawnOptions.cwd || OMEKA_ROOT,
-    env: {
-      ...(spawnOptions.env || {}),
-      SCRIPT_PATH: commandSpec.scriptPath || "",
-      SHELL_PIPE: "0",
-    },
-  });
-  const response = await PHPResponse.fromStreamedResponse(streamed);
+    const streamed = await cliRawPhp.cli(buildCliArgv(commandSpec), {
+      cwd: spawnOptions.cwd || OMEKA_ROOT,
+      env: {
+        ...(spawnOptions.env || {}),
+        SCRIPT_PATH: commandSpec.scriptPath || "",
+        SHELL_PIPE: "0",
+      },
+    });
+    const response = await PHPResponse.fromStreamedResponse(streamed);
+    const exitCode = response.exitCode ?? 0;
 
-  copyTree(cliRawPhp, mainRawPhp, "/persist", { resetTarget: true });
-  await mountPersistedAddons({ php: mainPhp, omekaRoot: OMEKA_ROOT });
+    if (shouldCopyBack(exitCode)) {
+      copyTree(cliRawPhp, mainRawPhp, "/persist", { resetTarget: true });
+      await mountPersistedAddons({ php: mainPhp, omekaRoot: OMEKA_ROOT });
+    }
 
-  return {
-    stdout: response.text || "",
-    stderr: response.errors || "",
-    exitCode: response.exitCode ?? 0,
-  };
+    return {
+      stdout: response.text || "",
+      stderr: response.errors || "",
+      exitCode,
+    };
+  } finally {
+    // Each runtime holds at least 128 MB of WASM memory.
+    cliPhp._php?.exit();
+  }
 }

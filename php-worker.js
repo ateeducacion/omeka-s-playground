@@ -5,7 +5,14 @@ import {
   resolveRuntimeConfig,
   resolveVersions,
 } from "./src/shared/omeka-versions.js";
+import {
+  CLI_MIN_PHP_VERSION,
+  CLI_PHAR_ASSET,
+  isCliPhpVersionSupported,
+  resolveCliCommand,
+} from "./src/shared/cli-commands.js";
 import { PLAYGROUND_DB_PATH } from "./src/shared/database.js";
+import { resolveProjectUrl } from "./src/shared/paths.js";
 import {
   createPhpBridgeChannel,
   createShellChannel,
@@ -16,6 +23,7 @@ import {
   bootstrapOmeka,
   startCoreArchivePrefetch,
 } from "./src/runtime/bootstrap.js";
+import { fetchWithProgress } from "./lib/omeka-loader.js";
 import { executeCliCommandInRuntime } from "./src/runtime/cli-runtime.js";
 import { isOpcacheEnabled } from "./src/runtime/opcache.js";
 import { createPhpRuntime } from "./src/runtime/php-loader.js";
@@ -46,6 +54,13 @@ let forceCleanBoot = false;
 const MAX_REACTIVE_RESTARTS = 20;
 const MIN_REQUESTS_BEFORE_RESTART = 10;
 const RUNTIME_HIGH_WATERMARK_REQUESTS = 1500;
+
+const CLI_PHAR_PATH = "/tmp/omeka-s-cli.phar";
+// Downloaded by the first console command and kept for the next ones.
+let cliPhar = null;
+// The console command that is downloading, waiting or running.
+let activeCli = null;
+
 let requestCount = 0;
 let reactiveRestartCount = 0;
 
@@ -172,6 +187,7 @@ async function getRuntimeState() {
         commandSpec,
         config,
         mainPhp: stateRef.php,
+        omekaVersion,
         runtime,
         runtimeId,
         spawnOptions,
@@ -224,7 +240,7 @@ async function getRuntimeState() {
     );
 
     await php.refresh();
-    stateRef = { appBaseUrl, config, php, runtime };
+    stateRef = { appBaseUrl, config, omekaVersion, php, runtime };
 
     // Restore saved snapshot if recovering from a crash
     if (snapshot.hasPendingRestore) {
@@ -500,6 +516,112 @@ async function capturePhpInfo() {
   }
 }
 
+// Run a line typed in the console and answer once with "cli-result". Nothing
+// here may log the command or its output: they can contain passwords.
+async function runCli({ id, command }) {
+  const reply = (result) =>
+    postShell({
+      kind: "cli-result",
+      id,
+      stdout: "",
+      stderr: "",
+      exitCode: null,
+      blocked: false,
+      changed: false,
+      durationMs: 0,
+      ...result,
+    });
+
+  const resolved = resolveCliCommand(command);
+  if (resolved.result) {
+    reply(resolved.result);
+    return;
+  }
+  if (!isCliPhpVersionSupported(parseRuntimeId(runtimeId)?.phpVersion)) {
+    reply({ stderr: `Omeka S CLI needs PHP ${CLI_MIN_PHP_VERSION} or newer.` });
+    return;
+  }
+  if (activeCli) {
+    reply({ stderr: "Another command is still running." });
+    return;
+  }
+
+  activeCli = { id, controller: new AbortController() };
+  const { signal } = activeCli.controller;
+  try {
+    cliPhar ??= await downloadCliPhar(id, signal);
+    // In the request queue: no page may change /persist while it is copied.
+    const run = requestQueue.then(() => executeCli(resolved, signal));
+    requestQueue = run.catch(() => {});
+    reply(await run);
+  } catch (error) {
+    reply({
+      stderr: signal.aborted
+        ? "Cancelled."
+        : `The command could not run: ${error?.message || error}`,
+    });
+  } finally {
+    activeCli = null;
+  }
+}
+
+async function downloadCliPhar(id, signal) {
+  const postProgress = (progress) =>
+    postShell({ kind: "cli-progress", id, progress });
+  postProgress(0);
+  const bytes = await fetchWithProgress(
+    resolveProjectUrl(CLI_PHAR_ASSET),
+    ({ ratio }) => postProgress(ratio),
+    "Omeka S CLI",
+    { signal },
+  );
+  // null: the download ended, and from here the command cannot be cancelled.
+  postProgress(null);
+  return bytes;
+}
+
+async function executeCli({ access, args }, signal) {
+  const state = await getRuntimeState();
+  // The shell gives up on a command when the runtime restarts before it.
+  signal.throwIfAborted();
+
+  const startedAt = performance.now();
+  const shouldCopyBack = (exitCode) => access === "write" && exitCode === 0;
+  const result = await executeCliCommandInRuntime({
+    appBaseUrl: state.appBaseUrl,
+    blueprint: activeBlueprint,
+    commandSpec: {
+      kind: "script",
+      scriptPath: CLI_PHAR_PATH,
+      // The CLI keeps the last value of a global option: these come last.
+      argv: [
+        "php",
+        CLI_PHAR_PATH,
+        ...args,
+        "--base-path",
+        "/www/omeka",
+        "--color",
+        "never",
+      ],
+    },
+    config: state.config,
+    files: { [CLI_PHAR_PATH]: cliPhar },
+    mainPhp: state.php,
+    omekaVersion: state.omekaVersion,
+    runtime: state.runtime,
+    runtimeId,
+    shouldCopyBack,
+    // The PHAR's own check asks for pdo_mysql, which php-wasm does not have.
+    // Omeka S connects through the bundled MySQL-on-SQLite library instead.
+    spawnOptions: { env: { BOX_REQUIREMENT_CHECKER: "0" } },
+  });
+  return {
+    ...result,
+    changed: shouldCopyBack(result.exitCode),
+    durationMs: Math.round(performance.now() - startedAt),
+  };
+}
+
 function installMessageListener() {
   self.addEventListener("message", (event) => {
     if (event.data?.kind === "capture-phpinfo") {
@@ -509,6 +631,18 @@ function installMessageListener() {
 
     if (event.data?.kind === "flush-persistence") {
       void flushPersistenceForShell();
+      return;
+    }
+
+    if (event.data?.kind === "run-cli") {
+      void runCli(event.data);
+      return;
+    }
+
+    if (event.data?.kind === "cancel-cli") {
+      if (activeCli?.id === event.data.id) {
+        activeCli.controller.abort();
+      }
       return;
     }
 

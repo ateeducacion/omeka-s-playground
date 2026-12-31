@@ -267,6 +267,17 @@ function bindShellCommands(scopeId, runtimeId) {
 
     if (message?.kind === "flush-persistence" && phpWorker) {
       phpWorker.postMessage({ kind: "flush-persistence" });
+      return;
+    }
+
+    if (message?.kind === "run-cli" && phpWorker) {
+      const { id, command } = message;
+      phpWorker.postMessage({ kind: "run-cli", id, command });
+      return;
+    }
+
+    if (message?.kind === "cancel-cli" && phpWorker) {
+      phpWorker.postMessage({ kind: "cancel-cli", id: message.id });
     }
   });
 }

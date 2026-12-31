@@ -39,6 +39,10 @@ function rawWithPrepend(files) {
       .filter((n) => n !== "." && n !== "..")
       .map((n) => (prependPath ? `${path}/${n}` : n));
   raw.rmdir = (path) => raw.FS.rmdir(path);
+  raw.exits = 0;
+  raw.exit = () => {
+    raw.exits += 1;
+  };
   return raw;
 }
 
@@ -46,7 +50,102 @@ function wrap(raw) {
   return { _php: raw, binary: Promise.resolve({ FS: raw.FS }) };
 }
 
+function streamedResponse({ stdout = "", stderr = "", exitCode = 0 } = {}) {
+  return {
+    finished: Promise.resolve(),
+    httpStatusCode: Promise.resolve(200),
+    headers: Promise.resolve({}),
+    stdoutBytes: Promise.resolve(new TextEncoder().encode(stdout)),
+    stderrText: Promise.resolve(stderr),
+    exitCode: Promise.resolve(exitCode),
+  };
+}
+
+// A main runtime with one file, and a CLI runtime whose command changes it.
+function setup({ exitCode = 0, prepare = async () => {} } = {}) {
+  const main = rawWithPrepend({ "/persist/a.txt": "before" });
+  const cli = rawWithPrepend({});
+  cli.cli = async () => {
+    cli.writeFile("/persist/a.txt", "after");
+    return streamedResponse({ exitCode });
+  };
+  globalThis.__cliStub = {
+    createPhpRuntime: () => ({ async refresh() {}, ...wrap(cli) }),
+    prepare,
+  };
+  const execute = (options) =>
+    executeCliCommandInRuntime({
+      commandSpec: { kind: "script", argv: ["php", "/tmp/cli.phar"] },
+      config: {},
+      mainPhp: wrap(main),
+      ...options,
+    });
+  return { main, cli, execute };
+}
+
 describe("executeCliCommandInRuntime", () => {
+  it("mounts the core of the Omeka version that the site runs", async () => {
+    let prepared;
+    const { execute } = setup({
+      prepare: async (options) => {
+        prepared = options;
+      },
+    });
+    await execute({ omekaVersion: "4.2.1" });
+    assert.equal(prepared.omekaVersion, "4.2.1");
+  });
+
+  it("copies /persist back only when the caller asks for it", async () => {
+    const seen = [];
+    const { main, execute } = setup({ exitCode: 1 });
+    await execute({
+      shouldCopyBack: (exitCode) => {
+        seen.push(exitCode);
+        return false;
+      },
+    });
+    assert.deepEqual(seen, [1]);
+    assert.equal(main.readFileAsText("/persist/a.txt"), "before");
+
+    // The callers that do not say, the spawn handler among them, always copy.
+    await execute();
+    assert.equal(main.readFileAsText("/persist/a.txt"), "after");
+  });
+
+  it("writes the given files before the command starts", async () => {
+    const { cli, main, execute } = setup();
+    cli.FS.mkdirTree("/tmp");
+    const run = cli.cli;
+    cli.cli = async (...args) => {
+      assert.equal(cli.readFileAsText("/tmp/cli.phar"), "phar");
+      return run(...args);
+    };
+    await execute({
+      files: { "/tmp/cli.phar": new TextEncoder().encode("phar") },
+    });
+    assert.equal(main.fileExists("/tmp/cli.phar"), false);
+  });
+
+  it("releases the runtime after a success and after a failure", async () => {
+    const { cli, main, execute } = setup();
+    await execute();
+    assert.equal(cli.exits, 1);
+
+    cli.cli = async () => {
+      throw new Error("wasm trap");
+    };
+    await assert.rejects(execute(), /wasm trap/);
+    assert.equal(cli.exits, 2);
+    assert.equal(main.exits, 0);
+
+    globalThis.__cliStub.createPhpRuntime = () => ({
+      async refresh() {
+        throw new Error("no memory");
+      },
+    });
+    await assert.rejects(execute(), /no memory/);
+  });
+
   it("answers builtin commands without booting a runtime", async () => {
     globalThis.__cliStub = {
       createPhpRuntime: () => assert.fail("must not boot"),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { createFakeRawPhp } from "./helpers/fake-php.mjs";
 
 // Drives php-worker.js through its real message protocol. The WASM runtime,
@@ -629,6 +629,182 @@ describe("php-worker", () => {
       /^Persistence flush failed: Error: idb gone/,
     );
     behavior.flushError = null;
+  });
+
+  describe("console commands", () => {
+    let runs;
+    let downloads;
+    let cliCount = 0;
+    const phar = new TextEncoder().encode("phar bytes");
+
+    beforeEach(() => {
+      runs = [];
+      downloads = [];
+      behavior.request = async () => new Response("ok");
+      globalThis.__workerStub.executeCli = async (options) => {
+        runs.push(options);
+        return { stdout: "out", stderr: "err", exitCode: 0 };
+      };
+      globalThis.fetch = async (url, init) => {
+        downloads.push({ url: String(url), init });
+        return new Response(phar);
+      };
+    });
+
+    async function runCli(command) {
+      const id = `cli-${(cliCount += 1)}`;
+      postToWorker({ kind: "run-cli", id, command });
+      const result = await settle(
+        () => shell.find((m) => m.kind === "cli-result" && m.id === id),
+        `result of ${id}`,
+      );
+      return result;
+    }
+
+    it("answers what needs no PHP without starting it", async () => {
+      assert.match((await runCli("help")).stdout, /site:list/);
+      assert.equal((await runCli("nope")).exitCode, 127);
+      assert.match((await runCli('site:add "x')).stderr, /not closed/);
+      assert.match((await runCli("site:list -b /")).stderr, /not allowed/);
+      const blocked = await runCli("db:clear");
+      assert.equal(blocked.blocked, true);
+      assert.equal(blocked.exitCode, null);
+      assert.equal(runs.length + downloads.length, 0);
+    });
+
+    it("reports a failed download and tries again with the next command", async () => {
+      globalThis.fetch = async () => new Response("", { status: 404 });
+      const failed = await runCli("site:list");
+      assert.equal(failed.exitCode, null);
+      assert.match(failed.stderr, /could not run: Failed to fetch .*404/);
+      assert.equal(runs.length, 0);
+    });
+
+    it("cancels the download, and only that command", async () => {
+      globalThis.fetch = (_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason));
+        });
+      const pending = runCli("site:list");
+      const { id } = await settle(
+        () => shell.findLast((m) => m.kind === "cli-progress"),
+        "progress",
+      );
+      assert.match((await runCli("user:list")).stderr, /still running/);
+      postToWorker({ kind: "cancel-cli", id: "another" });
+      postToWorker({ kind: "cancel-cli", id });
+      const result = await pending;
+      assert.equal(result.stderr, "Cancelled.");
+      assert.equal(runs.length, 0);
+    });
+
+    it("downloads the PHAR once and runs it with the fixed options", async () => {
+      const result = await runCli('omeka-s-cli config:get "a; b"');
+      assert.equal(result.stdout, "out");
+      assert.equal(result.stderr, "err");
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.changed, false);
+      assert.equal(typeof result.durationMs, "number");
+      assert.deepEqual(
+        shell
+          .filter((m) => m.kind === "cli-progress" && m.id === result.id)
+          .map((m) => m.progress),
+        [0, 1, null],
+      );
+      await runCli("site:list");
+      assert.equal(downloads.length, 1);
+      assert.match(
+        downloads[0].url,
+        /\/assets\/cli\/omeka-s-cli-1\.0\.1\.phar$/,
+      );
+
+      const [options] = runs;
+      assert.deepEqual(options.commandSpec.argv, [
+        "php",
+        "/tmp/omeka-s-cli.phar",
+        "config:get",
+        "a; b",
+        "--base-path",
+        "/www/omeka",
+        "--color",
+        "never",
+      ]);
+      assert.deepEqual(options.files, { "/tmp/omeka-s-cli.phar": phar });
+      assert.deepEqual(options.spawnOptions.env, {
+        BOX_REQUIREMENT_CHECKER: "0",
+      });
+      assert.equal(options.omekaVersion, "4.2.1");
+      assert.equal(options.mainPhp, runtimes.at(-1));
+    });
+
+    it("keeps the changes of a write that exits with 0, and no others", async () => {
+      assert.equal((await runCli("site:list")).changed, false);
+      assert.equal((await runCli("site:add x")).changed, true);
+      const [read, write] = runs;
+      assert.equal(read.shouldCopyBack(0), false);
+      assert.equal(write.shouldCopyBack(0), true);
+      assert.equal(write.shouldCopyBack(1), false);
+
+      globalThis.__workerStub.executeCli = async () => ({ exitCode: 1 });
+      assert.equal((await runCli("site:add x")).changed, false);
+    });
+
+    it("runs in the request queue, and a crash leaves the site running", async () => {
+      const count = runtimes.length;
+      let crash;
+      globalThis.__workerStub.executeCli = () =>
+        new Promise((_resolve, reject) => {
+          crash = () => reject(fatal());
+        });
+      const command = runCli("site:list");
+      await settle(() => crash, "command start");
+      let served = false;
+      const page = send(get("/admin")).then((response) => {
+        served = true;
+        return response;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      assert.equal(served, false);
+      crash();
+      const result = await command;
+      assert.equal(result.exitCode, null);
+      assert.match(result.stderr, /could not run: memory access/);
+      assert.equal((await page).text, "ok");
+      assert.equal(runtimes.length, count);
+    });
+
+    it("does not start a command that was cancelled while it waited", async () => {
+      let finishPage;
+      behavior.request = () =>
+        new Promise((resolve) => {
+          finishPage = () => resolve(new Response("ok"));
+        });
+      const page = send(get("/admin"));
+      await settle(() => finishPage, "page request");
+      const command = runCli("site:add x");
+      postToWorker({ kind: "cancel-cli", id: `cli-${cliCount}` });
+      finishPage();
+      await page;
+      assert.equal((await command).stderr, "Cancelled.");
+      assert.equal(runs.length, 0);
+    });
+
+    it("never puts the command in the log or in an error report", () => {
+      const others = shell.filter((m) => !m.kind.startsWith("cli-"));
+      assert.doesNotMatch(JSON.stringify(others), /site:add|site:list/);
+    });
+
+    it("needs PHP 8.2", async () => {
+      const configure = (runtimeId) =>
+        postToWorker({
+          kind: "configure-blueprint",
+          runtimeParams: { scopeId: "s2", runtimeId, instanceId: "i2" },
+        });
+      configure("php81-omeka421");
+      assert.match((await runCli("site:list")).stderr, /needs PHP 8\.2/);
+      configure("php83-omeka421");
+      assert.equal(runs.length, 0);
+    });
   });
 
   it("posts a trace when the request high watermark is reached", async () => {
