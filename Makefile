@@ -60,6 +60,7 @@ build-version:
 prepare: deps build-version
 	npm run sync-browser-deps
 	npm run prepare-runtime
+	npm run fetch-cli
 	npm run build-worker
 
 bundle: prepare
@@ -92,6 +93,7 @@ clean:
 	rm -rf dist
 	rm -rf assets/omeka/*
 	rm -rf assets/manifests/*
+	rm -rf assets/cli
 	touch assets/omeka/.gitkeep assets/manifests/.gitkeep
 
 # src/generated/build-version.js is generated and git-ignored; several tests
