@@ -180,14 +180,15 @@ export function initCliConsole({ postToRemote, reloadSite, openPhpSettings }) {
 
   // Enable the controls for the current state.
   function update() {
+    const canPress = ready && (!running || running.downloading);
     // A disabled button would drop the focus.
-    if (document.activeElement === els.run && (!ready || running)) {
+    if (document.activeElement === els.run && !canPress) {
       els.input.focus();
     }
     els.input.disabled = !ready;
     els.input.readOnly = Boolean(running);
     els.input.placeholder = ready ? "site:list" : "Waiting for the site…";
-    els.run.disabled = !ready || Boolean(running && !running.downloading);
+    els.run.disabled = !canPress;
     els.run.classList.toggle("is-cancel", Boolean(running?.downloading));
     els.run.textContent = running?.downloading
       ? "Cancel"

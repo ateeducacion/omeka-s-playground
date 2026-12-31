@@ -112,6 +112,52 @@ describe("executeCliCommandInRuntime", () => {
     assert.equal(main.readFileAsText("/persist/a.txt"), "after");
   });
 
+  it("writes and removes only what the command changed", async () => {
+    const { main, cli, execute } = setup();
+    main.FS.mkdirTree("/persist/files");
+    main.writeFile("/persist/files/photo.jpg", "same bytes");
+    main.writeFile("/persist/files/old.jpg", "old");
+    cli.cli = async () => {
+      cli.writeFile("/persist/a.txt", "AFTER!");
+      cli.writeFile("/persist/files/new.jpg", "new");
+      cli.unlink("/persist/files/old.jpg");
+      return streamedResponse();
+    };
+    const touched = [];
+    for (const method of ["writeFile", "unlink", "rmdir"]) {
+      const original = main[method];
+      main[method] = (path, ...rest) => {
+        touched.push(`${method} ${path}`);
+        return original(path, ...rest);
+      };
+    }
+    await execute();
+    // The journal saves again every file that is written.
+    assert.deepEqual(touched.sort(), [
+      "unlink /persist/files/old.jpg",
+      "writeFile /persist/a.txt",
+      "writeFile /persist/files/new.jpg",
+    ]);
+    assert.equal(main.readFileAsText("/persist/a.txt"), "AFTER!");
+  });
+
+  it("replaces a file by a folder, and a folder by a file", async () => {
+    const { main, cli, execute } = setup();
+    main.FS.mkdirTree("/persist/dir");
+    main.writeFile("/persist/dir/x", "x");
+    cli.cli = async () => {
+      cli.unlink("/persist/a.txt");
+      cli.FS.mkdirTree("/persist/a.txt");
+      cli.unlink("/persist/dir/x");
+      cli.rmdir("/persist/dir");
+      cli.writeFile("/persist/dir", "file");
+      return streamedResponse();
+    };
+    await execute();
+    assert.equal(main.isDir("/persist/a.txt"), true);
+    assert.equal(main.readFileAsText("/persist/dir"), "file");
+  });
+
   it("writes the given files before the command starts", async () => {
     const { cli, main, execute } = setup();
     cli.FS.mkdirTree("/tmp");

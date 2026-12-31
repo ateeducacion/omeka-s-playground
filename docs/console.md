@@ -11,6 +11,7 @@ site:add "My site"
 ```
 
 - `help` lists all commands, and `<command> --help` shows the arguments of one.
+- Ctrl + backtick works while the focus is outside the page of the site.
 - Enter runs, Tab completes the suggestion, the arrows move through the
   suggestions or the history, and Escape closes the suggestions.
 - Commands marked "changes the site" keep their changes only if they exit with 0.

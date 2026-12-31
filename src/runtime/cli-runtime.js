@@ -40,33 +40,58 @@ function removeTree(rawPhp, path) {
   }
 }
 
-function copyTree(
-  rawPhpSource,
-  rawPhpTarget,
-  path,
-  { resetTarget = false } = {},
-) {
-  if (resetTarget) {
-    removeTree(rawPhpTarget, path);
-  }
-
-  if (!rawPhpSource.fileExists(path)) {
+/**
+ * Make `path` in the target the same as in the source. Only what differs is
+ * written or removed: the journal of the main runtime saves again every file
+ * that is written, uploads among them.
+ */
+function syncTree(source, target, path) {
+  if (!source.fileExists(path)) {
+    removeTree(target, path);
     return;
   }
 
-  if (isDirectory(rawPhpSource, path)) {
-    rawPhpTarget.mkdirTree(path);
-    for (const entry of rawPhpSource.listFiles(path, { prependPath: true })) {
-      copyTree(rawPhpSource, rawPhpTarget, entry);
+  if (isDirectory(source, path)) {
+    if (isDirectory(target, path)) {
+      const names = new Set(source.listFiles(path));
+      for (const name of target.listFiles(path)) {
+        if (!names.has(name)) {
+          removeTree(target, `${path}/${name}`);
+        }
+      }
+    } else {
+      removeTree(target, path);
+      target.mkdirTree(path);
+    }
+    for (const entry of source.listFiles(path, { prependPath: true })) {
+      syncTree(source, target, entry);
     }
     return;
   }
 
-  const lastSlash = path.lastIndexOf("/");
-  if (lastSlash > 0) {
-    rawPhpTarget.mkdirTree(path.slice(0, lastSlash));
+  if (isDirectory(target, path)) {
+    removeTree(target, path);
   }
-  rawPhpTarget.writeFile(path, rawPhpSource.readFileAsBuffer(path));
+  const bytes = source.readFileAsBuffer(path);
+  if (!hasSameBytes(target, path, bytes)) {
+    target.writeFile(path, bytes);
+  }
+}
+
+function hasSameBytes(rawPhp, path, bytes) {
+  if (!rawPhp.fileExists(path)) {
+    return false;
+  }
+  const current = rawPhp.readFileAsBuffer(path);
+  if (current.length !== bytes.length) {
+    return false;
+  }
+  for (let i = 0; i < bytes.length; i += 1) {
+    if (current[i] !== bytes[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function captureBuiltinOutput(_commandSpec, phpVersion) {
@@ -128,7 +153,7 @@ export async function executeCliCommandInRuntime({
       runtimeId,
     });
 
-    copyTree(mainRawPhp, cliRawPhp, "/persist", { resetTarget: true });
+    syncTree(mainRawPhp, cliRawPhp, "/persist");
     await mountPersistedAddons({ php: cliPhp, omekaRoot: OMEKA_ROOT });
     for (const [path, bytes] of Object.entries(files)) {
       cliRawPhp.writeFile(path, bytes);
@@ -146,7 +171,7 @@ export async function executeCliCommandInRuntime({
     const exitCode = response.exitCode ?? 0;
 
     if (shouldCopyBack(exitCode)) {
-      copyTree(cliRawPhp, mainRawPhp, "/persist", { resetTarget: true });
+      syncTree(cliRawPhp, mainRawPhp, "/persist");
       await mountPersistedAddons({ php: mainPhp, omekaRoot: OMEKA_ROOT });
     }
 

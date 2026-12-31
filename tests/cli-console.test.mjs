@@ -141,11 +141,16 @@ describe("console results", () => {
     // Enter must not press the button.
     c.key("Enter");
     assert.equal(c.sent.length, 1);
+    // More progress must not take the focus from the button.
+    button.focus();
+    c.cli.handleMessage({ kind: "cli-progress", id, progress: 0.7 });
+    assert.equal(c.document.activeElement, button);
     button.click();
     assert.deepEqual(c.sent.at(-1), { kind: "cancel-cli", id });
 
     c.cli.handleMessage({ kind: "cli-progress", id, progress: null });
     assert.equal(button.textContent, "Running…");
+    assert.equal(c.document.activeElement, c.input);
     assert.equal(c.document.querySelector("#console [role=progressbar]"), null);
   });
 

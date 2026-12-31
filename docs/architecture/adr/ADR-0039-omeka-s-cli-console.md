@@ -35,7 +35,8 @@ files or start another PHP process.
   `php.cli()`, gets a copy of `/persist`, and is released when the command ends.
   A command that crashes does not touch the runtime of the site.
 - **`/persist` is copied back only after a write command that exits with 0.** The
-  callers of the spawn handler keep copying it always.
+  callers of the spawn handler keep copying it always. Only the files that differ
+  are written, because the journal saves again every written file.
 - **Commands run in the request queue**, so that no page changes `/persist`
   between the two copies.
 - **A closed catalogue.** `src/shared/cli-commands.js` classifies each command as

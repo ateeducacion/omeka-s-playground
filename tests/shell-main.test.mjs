@@ -979,6 +979,8 @@ describe("shell console", () => {
   it("reloads the current page after a change, with a GET and no hash", async (t) => {
     const env = await bootReady(t);
     env.channel().emit({ kind: "navigate", path: "/admin/site?a=1#top" });
+    // A failed background request of the page does not prevent the reload.
+    env.channel().emit({ kind: "error", detail: "fetch failed" });
     const { id } = run(env, "site:add Test");
     env.channel().emit({ kind: "cli-result", id, exitCode: 0, changed: true });
     assert.deepEqual(env.remotePosts.at(-1).message, {

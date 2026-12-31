@@ -364,10 +364,10 @@ function navigateWithinRuntime(path) {
 // Load the page of the site again, with a GET. Without the hash: a URL that
 // only adds one would scroll instead of loading.
 function reloadSitePage() {
-  return (
-    remoteFrameBooted &&
-    postToRemote({ kind: "navigate-site", path: currentPath.split("#")[0] })
-  );
+  return postToRemote({
+    kind: "navigate-site",
+    path: currentPath.split("#")[0],
+  });
 }
 
 function navigateHome() {

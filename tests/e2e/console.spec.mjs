@@ -97,6 +97,8 @@ test("downloads the CLI once, with the first command that needs it", async ({
   await page.locator("#console-input").fill("core:version");
   await page.locator("#console-run").click();
   await expect(page.locator("#console [role=progressbar]")).toBeVisible();
+  // The progress appears before the request starts.
+  await expect.poll(() => downloads.length).toBe(1);
   await page.locator("#console-run", { hasText: "Cancel" }).click();
   await expect(page.locator(".console__entry").last()).toContainText(
     "Cancelled.",
