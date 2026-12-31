@@ -94,12 +94,18 @@ It is not MySQL. What a site can notice:
 
 The library lists [every known difference](https://github.com/erseco/mysql-sqlite-bridge/blob/main/docs/known-differences.md).
 
+### Console
+
+The "Console" button (Ctrl + backtick) runs [Omeka-S-Cli](https://github.com/GhentCDH/Omeka-S-Cli)
+commands such as `site:list` against the open site. It needs PHP 8.2 or newer, and
+some commands are blocked. See [the documentation](docs/console.md).
+
 ### Make targets
 
 | Command | Description |
 |---------|-------------|
 | `make up` | Install deps, build the Omeka bundle, and serve locally |
-| `make prepare` | Install npm deps, vendor browser assets, and bundle the PHP worker |
+| `make prepare` | Install npm deps, vendor browser assets, download Omeka S CLI, and bundle the PHP worker |
 | `make bundle` | Fetch Omeka, run Composer if needed, build the tar.zst bundle and manifest |
 | `make serve` | Start the local dev server on port 8080, including the addon download proxy |
 | `make test` | Run unit tests |

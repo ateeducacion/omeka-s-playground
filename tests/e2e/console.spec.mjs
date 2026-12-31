@@ -67,8 +67,13 @@ test("runs commands against the open site and keeps what they change", async ({
 });
 
 test("downloads the CLI once, with the first command that needs it", async ({
+  browserName,
   page,
 }) => {
+  test.skip(
+    browserName !== "chromium",
+    "Playwright only intercepts requests that pass through a Service Worker in Chromium.",
+  );
   const downloads = [];
   let release;
   const held = new Promise((resolve) => {
