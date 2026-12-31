@@ -34,6 +34,10 @@
   },
   "overrides": {
     "@php-wasm/universal": "$@php-wasm/universal",
-    "@php-wasm/web": "$@php-wasm/web"
+    "@php-wasm/web": "$@php-wasm/web",
+    "minimatch": "^11.0.8",
+    "qs": "^6.16.1",
+    "glob": "^15.0.14",
+    "ws": "^8.23.4"
   }
 }
