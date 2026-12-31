@@ -763,7 +763,11 @@ describe("php-worker", () => {
         served = true;
         return response;
       });
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      // Turns of the event loop, as settle() counts them: a delay in
+      // milliseconds could use up all the turns that runCli() waits.
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
       assert.equal(served, false);
       crash();
       const result = await command;
