@@ -137,6 +137,7 @@ function setGlobal(name, value, restorers) {
  * - serviceWorker: false (API missing), or overrides for the container fake
  * - config: overrides merged into playground.config.json
  * - fetchHandler(url, init): return a Response to override the repo-backed fetch
+ * - phone: true to match the media query of the phone layout
  * - markup: false to skip index.html (an empty body)
  */
 export function installBrowser(t, options = {}) {
@@ -171,6 +172,7 @@ export function installBrowser(t, options = {}) {
     location,
     history,
     sessionStorage: happy.sessionStorage,
+    matchMedia: () => ({ matches: options.phone === true }),
   };
 
   const clipboard = {

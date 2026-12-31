@@ -940,3 +940,104 @@ describe("shell runtime configuration", () => {
     assert.equal(env.remotePosts.length, 0);
   });
 });
+
+describe("shell console", () => {
+  function run(env, command) {
+    env.$("#console-input").value = command;
+    env.$("#console-run").click();
+    return env.remotePosts.at(-1).message;
+  }
+
+  it("sends a command and shows its answer without logging it", async (t) => {
+    const env = await bootReady(t);
+    env.$("#console-toggle-button").click();
+    const posts = env.remotePosts.length;
+    const message = run(env, "user:add a@b.c Ann editor secret-1");
+    assert.deepEqual(message, {
+      kind: "run-cli",
+      id: message.id,
+      command: "user:add a@b.c Ann editor secret-1",
+    });
+    env.channel().emit({
+      kind: "cli-result",
+      id: message.id,
+      stdout: "secret-2",
+      stderr: "",
+      exitCode: 1,
+      changed: false,
+      durationMs: 1240,
+    });
+    assert.match(env.$("#console-output").textContent, /exit 1, 1\.2 s/);
+    assert.match(env.$("#console-output").textContent, /secret-2/);
+    // Nothing changed, so the site was not reloaded.
+    assert.equal(env.remotePosts.length, posts + 1);
+    const stored = JSON.stringify(Object.entries(env.window.sessionStorage));
+    assert.doesNotMatch(env.logText() + stored, /secret-/);
+    assert.equal(env.reports.length, 0);
+  });
+
+  it("reloads the current page after a change, with a GET and no hash", async (t) => {
+    const env = await bootReady(t);
+    env.channel().emit({ kind: "navigate", path: "/admin/site?a=1#top" });
+    const { id } = run(env, "site:add Test");
+    env.channel().emit({ kind: "cli-result", id, exitCode: 0, changed: true });
+    assert.deepEqual(env.remotePosts.at(-1).message, {
+      kind: "navigate-site",
+      path: "/admin/site?a=1",
+    });
+    assert.match(env.$("#console-output").textContent, /page above was reload/);
+  });
+
+  it("ends the running command when the runtime restarts", async (t) => {
+    const env = await bootReady(t);
+    const { id } = run(env, "site:list");
+    env.channel().emit({ kind: "progress", title: "Restart", detail: "" });
+    assert.deepEqual(env.remotePosts.at(-1).message, {
+      kind: "cancel-cli",
+      id,
+    });
+    assert.match(env.$("#console-output").textContent, /Playground restarted/);
+    assert.equal(env.$("#console-input").disabled, true);
+    env.channel().emit({ kind: "ready", path: "/admin" });
+    assert.equal(env.$("#console-input").disabled, false);
+
+    run(env, "site:list");
+    env.$("#reset-button").click();
+    assert.equal(env.$("#console-input").disabled, true);
+    assert.equal(
+      env.$("#console-output").textContent.match(/Playground restarted/g)
+        .length,
+      2,
+    );
+  });
+
+  it("explains that PHP 8.1 is too old and opens the PHP settings", async (t) => {
+    const env = await bootReady(t, { query: "&omeka=4.2.1&php=8.1" });
+    env.$("#console-toggle-button").click();
+    assert.equal(env.$("#console-unsupported").hidden, false);
+    assert.equal(env.$("#console-prompt").hidden, true);
+    assert.match(env.$("#console-unsupported").textContent, /runs PHP 8\.1/);
+    env.$("#logs-tab").click();
+    env.$("#console-php-settings").click();
+    assert.equal(hidden(env.$("#info-panel")), false);
+    assert.equal(
+      env.$("#side-panel").classList.contains("is-collapsed"),
+      false,
+    );
+    assert.equal(env.document.activeElement, env.$("#info-php-version"));
+    assert.equal(env.$("#console").hidden, false);
+  });
+
+  it("makes room for the side panel on phones", async (t) => {
+    const env = await bootReady(t, { phone: true });
+    const panel = env.$("#side-panel").classList;
+    env.$("#panel-toggle-button").click();
+    env.$("#console-toggle-button").click();
+    // The console covers the open panel: the button brings the panel back.
+    env.$("#panel-toggle-button").click();
+    assert.equal(env.$("#console").hidden, true);
+    assert.equal(panel.contains("is-collapsed"), false);
+    env.$("#panel-toggle-button").click();
+    assert.equal(panel.contains("is-collapsed"), true);
+  });
+});

@@ -48,6 +48,7 @@ import {
 } from "../shared/storage.js";
 import { initBlueprintEditor } from "./blueprint-editor.js";
 import { loadBlueprintSchemaValidator } from "./blueprint-schema-loader.js";
+import { initCliConsole } from "./cli-console.js";
 
 const els = {
   addressForm: document.querySelector("#address-form"),
@@ -111,6 +112,15 @@ const blueprintEditor = initBlueprintEditor(
   },
   { getConfig: () => config },
 );
+const cliConsole = initCliConsole({
+  postToRemote,
+  reloadSite: reloadSitePage,
+  openPhpSettings: () => {
+    setActivePanel("info");
+    expandSidePanel();
+    els.infoPhpVersion.focus();
+  },
+});
 let currentRuntimeId;
 let currentPhpVersion = DEFAULT_PHP_VERSION;
 let currentOmekaVersion = DEFAULT_OMEKA_VERSION;
@@ -214,6 +224,11 @@ async function ensureRuntimeServiceWorker() {
 }
 
 async function updateFrame() {
+  cliConsole.setReady(false);
+  cliConsole.setPhpVersion(
+    parseRuntimeId(currentRuntimeId)?.phpVersion || currentPhpVersion,
+  );
+
   if (!serviceWorkerReady) {
     serviceWorkerReady = ensureRuntimeServiceWorker();
   }
@@ -292,6 +307,7 @@ function showBlockingError(message) {
 }
 
 function expandSidePanel() {
+  cliConsole.closeOnPhone();
   els.sidePanel.classList.remove("is-collapsed");
   els.workspace.classList.remove("is-panel-collapsed");
   els.panelToggle.setAttribute("aria-expanded", "true");
@@ -343,6 +359,15 @@ function navigateWithinRuntime(path) {
   }
 
   void updateFrame();
+}
+
+// Load the page of the site again, with a GET. Without the hash: a URL that
+// only adds one would scroll instead of loading.
+function reloadSitePage() {
+  return (
+    remoteFrameBooted &&
+    postToRemote({ kind: "navigate-site", path: currentPath.split("#")[0] })
+  );
 }
 
 function navigateHome() {
@@ -433,6 +458,10 @@ function setActivePanel(panel) {
 }
 
 function toggleSidePanel() {
+  if (cliConsole.closeOnPhone()) {
+    expandSidePanel();
+    return;
+  }
   const collapsed = els.sidePanel.classList.toggle("is-collapsed");
   els.workspace.classList.toggle("is-panel-collapsed", collapsed);
   els.panelToggle.setAttribute("aria-expanded", String(!collapsed));
@@ -508,6 +537,7 @@ function bindShellChannel() {
     switch (message.kind) {
       case "progress":
         setUiLocked(true);
+        cliConsole.setReady(false);
         appendLog(`${message.title}: ${message.detail}`);
         break;
       case "ready": {
@@ -519,6 +549,7 @@ function bindShellChannel() {
         const wasBooted = remoteFrameBooted;
         remoteFrameBooted = true;
         setUiLocked(false);
+        cliConsole.setReady(true);
         const nextPath = message.path || currentPath;
         if (wasBooted) {
           recordBackEntry(currentPath, nextPath);
@@ -565,6 +596,10 @@ function bindShellChannel() {
         appendLog(message.detail || "Persistence journal flushed.");
         pendingPersistenceFlush?.();
         pendingPersistenceFlush = null;
+        break;
+      case "cli-progress":
+      case "cli-result":
+        cliConsole.handleMessage(message);
         break;
       case "trace":
         appendLog(message.detail || "[trace]");
