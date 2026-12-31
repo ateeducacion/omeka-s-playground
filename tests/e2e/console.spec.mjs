@@ -54,6 +54,8 @@ test("runs commands against the open site and keeps what they change", async ({
   // Wait past the debounced journal flush, as the other persistence tests do.
   await page.waitForTimeout(2500);
   await page.reload({ waitUntil: "commit" });
+  // The buttons work once the shell has started, not when they are painted.
+  await expect(page.locator("#runtime-id-value")).not.toHaveText("-");
   await page.locator("#console-toggle-button").click();
   await expect(page.locator("#console-input")).toBeEnabled({
     timeout: 120_000,
