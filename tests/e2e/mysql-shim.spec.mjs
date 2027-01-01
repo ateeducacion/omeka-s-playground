@@ -55,9 +55,10 @@ test("statements give what MySQL 8.4 gives", async ({ page, baseURL }) => {
     [
       "SELECT ROUND(price), ROUND(ratio) FROM mysql_shim_probe ORDER BY id",
       [
-        [3, 2],
-        [4, 4],
-        [5, 4],
+        // PDO returns the DECIMAL as a string even with no fractional digits.
+        ["3", 2],
+        ["4", 4],
+        ["5", 4],
       ],
     ],
     ["SELECT 5.5 % 2", [["1.5"]]],
@@ -79,6 +80,8 @@ test("statements give what MySQL 8.4 gives", async ({ page, baseURL }) => {
       "SELECT p.label AS label_0 FROM mysql_shim_probe p ORDER BY p.label ASC, p.id ASC",
       [["Álbum"], ["beta"], ["zebra"]],
     ],
+    ["UPDATE mysql_shim_probe SET label = 'album' WHERE id = 3", 1],
+    ["SELECT COUNT(DISTINCT label) FROM mysql_shim_probe", [[2]]],
     // the description of a table, before and after it changes
     ["SHOW COLUMNS FROM mysql_shim_probe LIKE 'extra'", []],
     ["ALTER TABLE mysql_shim_probe ADD COLUMN extra INT NULL", 0],
