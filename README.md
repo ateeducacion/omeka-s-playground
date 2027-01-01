@@ -87,10 +87,10 @@ There is no database server. Omeka S runs its own MySQL code, and a PHP library,
 
 It is not MySQL. What a site can notice:
 
-- Searches by a part of a text, and lists sorted by a text, ignore the case and the accents, as in MySQL. "Is exactly", `=` in a module's SQL and unique values ignore only the case of the letters without accents: `Jose` is not `José`.
-- Full-text search finds and ranks as InnoDB does with its default settings, with a few exceptions in the list below: whole words of three letters or more, without its 36 stop words.
+- Text searches, sorting, `GROUP BY` and `DISTINCT` ignore case and accents on Omeka's usual text columns. A module counting distinct labels now counts `Álbum` and `album` once. "Is exactly", plain `=` and unique keys ignore case only for ASCII letters, so `Jose` and `José` still differ.
+- Full-text search uses InnoDB's default minimum of three letters and its 36 stop words. It supports proximity and query expansion. Rankings can differ from InnoDB.
 - Tables check `VARCHAR` lengths from version 0.4.0 of the library and integer and decimal ranges from 0.4.1. Older tables gain these checks when rebuilt. Named locks are local to each connection.
-- Mapping can group markers and search around a place. Some distance and area searches in DataTypeGeometry and Cartography still fail. There are no spatial indexes. See [ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md).
+- Mapping can group markers and search around a place. `ST_Buffer()` now takes a radius in metres for a point in SRID 4326. Some distance and area searches in DataTypeGeometry and Cartography still fail. There are no spatial indexes. See [ADR-0038](docs/architecture/adr/ADR-0038-mysql-only-on-official-omeka-s.md).
 
 The library lists [every known difference](https://github.com/erseco/mysql-sqlite-bridge/blob/main/docs/known-differences.md).
 
