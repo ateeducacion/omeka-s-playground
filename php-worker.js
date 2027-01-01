@@ -8,6 +8,7 @@ import {
 import {
   CLI_MIN_PHP_VERSION,
   CLI_PHAR_ASSET,
+  CLI_PHAR_SHA256,
   isCliPhpVersionSupported,
   resolveCliCommand,
 } from "./src/shared/cli-commands.js";
@@ -23,7 +24,7 @@ import {
   bootstrapOmeka,
   startCoreArchivePrefetch,
 } from "./src/runtime/bootstrap.js";
-import { fetchWithProgress } from "./lib/omeka-loader.js";
+import { downloadVerified } from "./lib/omeka-loader.js";
 import { executeCliCommandInRuntime } from "./src/runtime/cli-runtime.js";
 import { isOpcacheEnabled } from "./src/runtime/opcache.js";
 import { createPhpRuntime } from "./src/runtime/php-loader.js";
@@ -45,6 +46,10 @@ let instanceId = workerUrl.searchParams.get("instance");
 let bridgeChannel = null;
 let runtimeStatePromise = null;
 let requestQueue = Promise.resolve();
+// Pages in the queue, the one that runs included. Not what a page asks for in
+// the background: only a navigation asks for HTML.
+let pendingPages = 0;
+const isPage = (request) => /text\/html/u.test(request?.headers?.accept);
 // Synchronous handle to the fully-booted runtime, used by the static fast-path
 // (null until bootstrap completes and again after a runtime rotation).
 let readyState = null;
@@ -186,6 +191,7 @@ async function getRuntimeState() {
         blueprint: activeBlueprint,
         commandSpec,
         config,
+        corePrefetch: coreManifest,
         mainPhp: stateRef.php,
         omekaVersion,
         runtime,
@@ -232,6 +238,9 @@ async function getRuntimeState() {
     // Keep a handler attached so a prefetch failure during refresh doesn't raise
     // an unhandledrejection; the real error still surfaces where it is awaited.
     corePrefetch.catch(() => {});
+    // For the other runtimes, without the bytes: those are in the Cache API.
+    const coreManifest = corePrefetch.then(({ manifest }) => ({ manifest }));
+    coreManifest.catch(() => {});
 
     publishProgress(
       "Refreshing PHP runtime",
@@ -240,7 +249,14 @@ async function getRuntimeState() {
     );
 
     await php.refresh();
-    stateRef = { appBaseUrl, config, omekaVersion, php, runtime };
+    stateRef = {
+      appBaseUrl,
+      config,
+      coreManifest,
+      omekaVersion,
+      php,
+      runtime,
+    };
 
     // Restore saved snapshot if recovering from a crash
     if (snapshot.hasPendingRestore) {
@@ -360,6 +376,8 @@ function installBridgeListener() {
       return;
     }
 
+    const pages = isPage(data.request) ? 1 : 0;
+    pendingPages += pages;
     requestQueue = requestQueue.then(async () => {
       const isRetry = Boolean(data._retried);
 
@@ -478,6 +496,8 @@ function installBridgeListener() {
         kind: "error",
         detail: `[worker] request handler failed: ${error?.message || error}`,
       });
+    }).finally(() => {
+      pendingPages -= pages;
     });
   });
 }
@@ -546,8 +566,9 @@ async function runCli({ id, command }) {
     return;
   }
 
-  activeCli = { id, controller: new AbortController() };
-  const { signal } = activeCli.controller;
+  const job = { id, controller: new AbortController() };
+  activeCli = job;
+  const { signal } = job.controller;
   try {
     cliPhar ??= await downloadCliPhar(id, signal);
     // In the request queue: no page may change /persist while it is copied.
@@ -561,7 +582,9 @@ async function runCli({ id, command }) {
         : `The command could not run: ${error?.message || error}`,
     });
   } finally {
-    activeCli = null;
+    if (activeCli === job) {
+      activeCli = null;
+    }
   }
 }
 
@@ -569,8 +592,11 @@ async function downloadCliPhar(id, signal) {
   const postProgress = (progress) =>
     postShell({ kind: "cli-progress", id, progress });
   postProgress(0);
-  const bytes = await fetchWithProgress(
+  // A host can answer a missing file with a page and status 200, and PHP would
+  // print that page and exit with 0.
+  const bytes = await downloadVerified(
     resolveProjectUrl(CLI_PHAR_ASSET),
+    CLI_PHAR_SHA256,
     ({ ratio }) => postProgress(ratio),
     "Omeka S CLI",
     { signal },
@@ -581,7 +607,12 @@ async function downloadCliPhar(id, signal) {
 }
 
 async function executeCli({ access, args }, signal) {
-  const state = await getRuntimeState();
+  const state = await getRuntimeState().catch((error) => {
+    // The progress of this boot locked the shell, and it waits for no answer
+    // to the command any more.
+    postShell({ kind: "error", detail: formatErrorDetail(error) });
+    throw error;
+  });
   // The shell gives up on a command when the runtime restarts before it.
   signal.throwIfAborted();
 
@@ -605,6 +636,7 @@ async function executeCli({ access, args }, signal) {
       ],
     },
     config: state.config,
+    corePrefetch: state.coreManifest,
     files: { [CLI_PHAR_PATH]: cliPhar },
     mainPhp: state.php,
     omekaVersion: state.omekaVersion,
@@ -617,7 +649,9 @@ async function executeCli({ access, args }, signal) {
   });
   return {
     ...result,
-    changed: shouldCopyBack(result.exitCode),
+    // The shell then loads the page again. That would cancel a page or a form
+    // that waits for its turn, which shows the change anyway.
+    changed: Boolean(result.changed) && pendingPages === 0,
     durationMs: Math.round(performance.now() - startedAt),
   };
 }
@@ -642,6 +676,9 @@ function installMessageListener() {
     if (event.data?.kind === "cancel-cli") {
       if (activeCli?.id === event.data.id) {
         activeCli.controller.abort();
+        // The next command does not have to wait until this one leaves the
+        // queue.
+        activeCli = null;
       }
       return;
     }

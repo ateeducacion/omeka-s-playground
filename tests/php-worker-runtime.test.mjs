@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { registerHooks } from "node:module";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { createFakeRawPhp } from "./helpers/fake-php.mjs";
@@ -6,7 +7,16 @@ import { createFakeRawPhp } from "./helpers/fake-php.mjs";
 // Drives php-worker.js through its real message protocol. The WASM runtime,
 // Omeka bootstrap and CLI runtime are doubles (globalThis.__workerStub); the
 // worker's own queueing, crash recovery and snapshot logic run for real.
+const phar = new TextEncoder().encode("phar bytes");
+const pharSha256 = createHash("sha256").update(phar).digest("hex");
+const cliCommandsUrl = new URL(
+  "../src/shared/cli-commands.js",
+  import.meta.url,
+);
 const stubs = {
+  "./src/shared/cli-commands.js": `
+    export * from "${cliCommandsUrl}";
+    export const CLI_PHAR_SHA256 = "${pharSha256}";`,
   "./src/runtime/bootstrap.js": `
     export const bootstrapOmeka = (o) => globalThis.__workerStub.bootstrapOmeka(o);
     export const startCoreArchivePrefetch = (o) => globalThis.__workerStub.startCoreArchivePrefetch(o);`,
@@ -182,7 +192,10 @@ before(async () => {
       onProgress({});
       return behavior.prefetchFails
         ? Promise.reject(new Error("prefetch failed"))
-        : Promise.resolve({ manifest: {}, bytes: new Uint8Array() });
+        : Promise.resolve({
+            manifest: { release: "4.2.1" },
+            bytes: new Uint8Array(),
+          });
     },
     executeCli: async (options) => ({ stdout: "cli", options }),
   };
@@ -635,7 +648,6 @@ describe("php-worker", () => {
     let runs;
     let downloads;
     let cliCount = 0;
-    const phar = new TextEncoder().encode("phar bytes");
 
     beforeEach(() => {
       runs = [];
@@ -643,7 +655,12 @@ describe("php-worker", () => {
       behavior.request = async () => new Response("ok");
       globalThis.__workerStub.executeCli = async (options) => {
         runs.push(options);
-        return { stdout: "out", stderr: "err", exitCode: 0 };
+        return {
+          stdout: "out",
+          stderr: "err",
+          exitCode: 0,
+          changed: options.shouldCopyBack(0),
+        };
       };
       globalThis.fetch = async (url, init) => {
         downloads.push({ url: String(url), init });
@@ -677,6 +694,12 @@ describe("php-worker", () => {
       const failed = await runCli("site:list");
       assert.equal(failed.exitCode, null);
       assert.match(failed.stderr, /could not run: Failed to fetch .*404/);
+      assert.equal(runs.length, 0);
+
+      // Some hosts answer a missing file with their own page.
+      globalThis.fetch = async () => new Response("<!doctype html>");
+      const page = await runCli("site:list");
+      assert.match(page.stderr, /Omeka S CLI SHA-256 mismatch/);
       assert.equal(runs.length, 0);
     });
 
@@ -735,6 +758,10 @@ describe("php-worker", () => {
       });
       assert.equal(options.omekaVersion, "4.2.1");
       assert.equal(options.mainPhp, runtimes.at(-1));
+      // Without the bytes of the core, which would stay in memory.
+      assert.deepEqual(await options.corePrefetch, {
+        manifest: { release: "4.2.1" },
+      });
     });
 
     it("keeps the changes of a write that exits with 0, and no others", async () => {
@@ -745,8 +772,37 @@ describe("php-worker", () => {
       assert.equal(write.shouldCopyBack(0), true);
       assert.equal(write.shouldCopyBack(1), false);
 
-      globalThis.__workerStub.executeCli = async () => ({ exitCode: 1 });
+      // As with --help.
+      globalThis.__workerStub.executeCli = async () => ({
+        exitCode: 0,
+        changed: false,
+      });
       assert.equal((await runCli("site:add x")).changed, false);
+    });
+
+    it("does not ask for a reload while a page waits for its turn", async () => {
+      let finish;
+      globalThis.__workerStub.executeCli = () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ exitCode: 0, changed: true });
+        });
+      const command = runCli("site:add x");
+      await settle(() => finish, "command start");
+      const page = send({
+        ...get("/admin/site"),
+        method: "POST",
+        headers: { accept: "text/html,*/*" },
+      });
+      finish();
+      assert.equal((await command).changed, false);
+      await page;
+      finish = null;
+      const next = runCli("site:add y");
+      await settle(() => finish, "command start");
+      // What a page asks for in the background does not count.
+      void send(get("/api/items"));
+      finish();
+      assert.equal((await next).changed, true);
     });
 
     it("runs in the request queue, and a crash leaves the site running", async () => {
@@ -787,10 +843,36 @@ describe("php-worker", () => {
       await settle(() => finishPage, "page request");
       const command = runCli("site:add x");
       postToWorker({ kind: "cancel-cli", id: `cli-${cliCount}` });
+      // The next one is accepted, although the first is still in the queue.
+      const next = runCli("site:list");
       finishPage();
       await page;
       assert.equal((await command).stderr, "Cancelled.");
-      assert.equal(runs.length, 0);
+      assert.equal((await next).stdout, "out");
+      assert.equal(runs.length, 1);
+    });
+
+    it("tells the shell when PHP does not start for a command", async () => {
+      // A new worker configuration does not stop the runtime: crash it.
+      behavior.request = async () => new Response("ok");
+      for (let i = 0; i < 10; i += 1) await send(get("/"));
+      const bootstrap = behavior.bootstrap;
+      behavior.bootstrap = async () => {
+        throw new Error("no memory left");
+      };
+      behavior.request = async () => {
+        throw fatal();
+      };
+      await send({ ...get("/"), method: "POST" });
+      shell.length = 0;
+      assert.match((await runCli("site:list")).stderr, /no memory left/);
+      const last = shell.findLast((m) =>
+        ["progress", "error"].includes(m.kind),
+      );
+      assert.equal(last.kind, "error");
+      assert.match(last.detail, /no memory left/);
+      behavior.bootstrap = bootstrap;
+      behavior.request = async () => new Response("ok");
     });
 
     it("never puts the command in the log or in an error report", () => {

@@ -11,10 +11,12 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLI_PHAR_ASSET, CLI_VERSION } from "../src/shared/cli-commands.js";
+import {
+  CLI_PHAR_ASSET,
+  CLI_VERSION,
+  CLI_PHAR_SHA256 as SHA256,
+} from "../src/shared/cli-commands.js";
 
-const SHA256 =
-  "d56c588c8fa968e8b017d3c0f874f0beb683d3ac50428903f1e292a1599fc198";
 const url =
   process.env.OMEKA_S_CLI_URL ||
   `https://github.com/GhentCDH/Omeka-S-Cli/releases/download/v${CLI_VERSION}/omeka-s-cli.phar`;

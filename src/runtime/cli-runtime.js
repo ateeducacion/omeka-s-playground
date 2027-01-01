@@ -1,4 +1,5 @@
 import { PHPResponse } from "@php-wasm/universal";
+import { PLAYGROUND_DB_PATH } from "../shared/database.js";
 import { mountPersistedAddons } from "./addons.js";
 import { OMEKA_ROOT, prepareOmekaRuntimeFilesystem } from "./bootstrap.js";
 import { createPhpRuntime } from "./php-loader.js";
@@ -43,38 +44,65 @@ function removeTree(rawPhp, path) {
 /**
  * Make `path` in the target the same as in the source. Only what differs is
  * written or removed: the journal of the main runtime saves again every file
- * that is written, uploads among them.
+ * that is written, uploads among them. Returns whether anything differed.
  */
 function syncTree(source, target, path) {
   if (!source.fileExists(path)) {
+    const existed = target.fileExists(path);
     removeTree(target, path);
-    return;
+    return existed;
   }
 
+  let changed = false;
   if (isDirectory(source, path)) {
     if (isDirectory(target, path)) {
       const names = new Set(source.listFiles(path));
       for (const name of target.listFiles(path)) {
         if (!names.has(name)) {
           removeTree(target, `${path}/${name}`);
+          changed = true;
         }
       }
     } else {
       removeTree(target, path);
       target.mkdirTree(path);
+      changed = true;
     }
     for (const entry of source.listFiles(path, { prependPath: true })) {
-      syncTree(source, target, entry);
+      changed = syncTree(source, target, entry) || changed;
     }
-    return;
+    return changed;
   }
 
   if (isDirectory(target, path)) {
     removeTree(target, path);
   }
   const bytes = source.readFileAsBuffer(path);
-  if (!hasSameBytes(target, path, bytes)) {
-    target.writeFile(path, bytes);
+  if (hasSameBytes(target, path, bytes)) {
+    return false;
+  }
+  target.writeFile(path, bytes);
+  return true;
+}
+
+/**
+ * Remove a database that is about to be replaced, with its side files. The
+ * page that started a job still has it open: new bytes in the same files would
+ * mix with its own writes and damage the database. That page keeps the old ones.
+ */
+function detachChangedDatabase(source, target) {
+  const paths = ["", "-wal", "-shm", "-journal"].map(
+    (suffix) => `${PLAYGROUND_DB_PATH}${suffix}`,
+  );
+  const differs = paths.some((path) =>
+    source.fileExists(path)
+      ? !hasSameBytes(target, path, source.readFileAsBuffer(path))
+      : target.fileExists(path),
+  );
+  if (differs) {
+    for (const path of paths) {
+      removeTree(target, path);
+    }
   }
 }
 
@@ -111,13 +139,16 @@ function buildCliArgv(commandSpec) {
  *
  * `files` are written into that runtime before the command starts, and
  * `shouldCopyBack` decides from the exit code whether its `/persist` replaces
- * the one of the main runtime.
+ * the one of the main runtime; `changed` tells whether that made a difference.
+ * `corePrefetch` gives the manifest of the core that the site runs: without it,
+ * every command would need a connection and could get a newer core.
  */
 export async function executeCliCommandInRuntime({
   appBaseUrl,
   blueprint,
   commandSpec,
   config,
+  corePrefetch = null,
   files = {},
   mainPhp,
   omekaVersion,
@@ -148,6 +179,7 @@ export async function executeCliCommandInRuntime({
     await prepareOmekaRuntimeFilesystem({
       blueprint,
       config,
+      corePrefetch,
       omekaVersion,
       php: cliPhp,
       runtimeId,
@@ -170,8 +202,10 @@ export async function executeCliCommandInRuntime({
     const response = await PHPResponse.fromStreamedResponse(streamed);
     const exitCode = response.exitCode ?? 0;
 
+    let changed = false;
     if (shouldCopyBack(exitCode)) {
-      syncTree(cliRawPhp, mainRawPhp, "/persist");
+      detachChangedDatabase(cliRawPhp, mainRawPhp);
+      changed = syncTree(cliRawPhp, mainRawPhp, "/persist");
       await mountPersistedAddons({ php: mainPhp, omekaRoot: OMEKA_ROOT });
     }
 
@@ -179,6 +213,7 @@ export async function executeCliCommandInRuntime({
       stdout: response.text || "",
       stderr: response.errors || "",
       exitCode,
+      changed,
     };
   } finally {
     // Each runtime holds at least 128 MB of WASM memory.

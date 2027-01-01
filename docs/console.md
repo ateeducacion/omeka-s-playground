@@ -15,7 +15,8 @@ site:add "My site"
 - Enter runs, Tab completes the suggestion, the arrows move through the
   suggestions or the history, and Escape closes the suggestions.
 - Commands marked "changes the site" keep their changes only if they exit with 0.
-  The page of the site is then reloaded.
+  If one changed something, the page of the site is reloaded, unless another page
+  or a form is already waiting for its turn.
 - There is no shell: quotes and backslash work, but `|`, `;`, `>` and `$()` are
   plain text.
 - The history and the output are kept in memory only, and a reload deletes them.
@@ -49,12 +50,14 @@ for its turn in the request queue, and runs it in a PHP runtime of its own on a
 copy of `/persist`. The reasons are in ADR-0039
 (`docs/architecture/adr/ADR-0039-omeka-s-cli-console.md`).
 
-`make prepare` downloads the PHAR to `assets/cli/` and checks its SHA-256.
+`make prepare` downloads the PHAR to `assets/cli/` and checks its SHA-256. The
+worker checks it again: some hosts answer a missing file with a page and status
+200.
 
 ### Take a new version of the CLI
 
-1. Change `CLI_VERSION` in `src/shared/cli-commands.js` and `SHA256` in
-   `scripts/fetch-omeka-s-cli.mjs`, and run `make prepare`.
+1. Change `CLI_VERSION` and `CLI_PHAR_SHA256` in `src/shared/cli-commands.js`,
+   and run `make prepare`.
 2. Compare `php assets/cli/omeka-s-cli-<version>.phar` with `CLI_COMMANDS`. A new
    command does not run until it is listed. Run it once before listing it, and
    check that it does not write outside `/persist` or start another process.

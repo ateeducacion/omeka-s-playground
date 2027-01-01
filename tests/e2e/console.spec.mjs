@@ -50,6 +50,24 @@ test("runs commands against the open site and keeps what they change", async ({
   await expect(added).toContainText("The page above was reloaded.");
   const link = app(page).getByRole("link", { name: "Console test" }).first();
   await expect(link).toBeVisible();
+  // It exits with 0 as well, but changes nothing.
+  await expect(await run(page, "site:add --help")).not.toContainText(
+    "The page above was reloaded.",
+  );
+
+  // Nor is it reloaded while another page is on its way.
+  await page.locator("#console-input").fill('site:add "Second test"');
+  await page.locator("#console-input").press("Enter");
+  await app(page).getByRole("link", { name: "Items" }).first().click();
+  const second = page.locator(".console__entry").last();
+  await expect(second).toContainText("exit 0");
+  await expect(second).not.toContainText("The page above was reloaded.");
+  await expect(page.locator("#address-input")).toHaveValue(/\/admin\/item/);
+  await page.locator("#address-input").fill("/admin/site");
+  await page.locator("#address-input").press("Enter");
+  await expect(
+    app(page).getByRole("link", { name: "Second test" }).first(),
+  ).toBeVisible();
 
   // Wait past the debounced journal flush, as the other persistence tests do.
   await page.waitForTimeout(2500);

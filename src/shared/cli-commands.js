@@ -6,6 +6,8 @@
 
 export const CLI_VERSION = "1.0.1";
 export const CLI_PHAR_ASSET = `assets/cli/omeka-s-cli-${CLI_VERSION}.phar`;
+export const CLI_PHAR_SHA256 =
+  "d56c588c8fa968e8b017d3c0f874f0beb683d3ac50428903f1e292a1599fc198";
 export const CLI_MIN_PHP_VERSION = "8.2";
 
 const MYSQL =
