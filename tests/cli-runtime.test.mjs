@@ -39,6 +39,10 @@ function rawWithPrepend(files) {
       .filter((n) => n !== "." && n !== "..")
       .map((n) => (prependPath ? `${path}/${n}` : n));
   raw.rmdir = (path) => raw.FS.rmdir(path);
+  raw.exits = 0;
+  raw.exit = () => {
+    raw.exits += 1;
+  };
   return raw;
 }
 
@@ -46,7 +50,200 @@ function wrap(raw) {
   return { _php: raw, binary: Promise.resolve({ FS: raw.FS }) };
 }
 
+function streamedResponse({ stdout = "", stderr = "", exitCode = 0 } = {}) {
+  return {
+    finished: Promise.resolve(),
+    httpStatusCode: Promise.resolve(200),
+    headers: Promise.resolve({}),
+    stdoutBytes: Promise.resolve(new TextEncoder().encode(stdout)),
+    stderrText: Promise.resolve(stderr),
+    exitCode: Promise.resolve(exitCode),
+  };
+}
+
+// A main runtime with one file, and a CLI runtime whose command changes it.
+function setup({ exitCode = 0, prepare = async () => {} } = {}) {
+  const main = rawWithPrepend({ "/persist/a.txt": "before" });
+  const cli = rawWithPrepend({});
+  cli.cli = async () => {
+    cli.writeFile("/persist/a.txt", "after");
+    return streamedResponse({ exitCode });
+  };
+  globalThis.__cliStub = {
+    createPhpRuntime: () => ({ async refresh() {}, ...wrap(cli) }),
+    prepare,
+  };
+  const execute = (options) =>
+    executeCliCommandInRuntime({
+      commandSpec: { kind: "script", argv: ["php", "/tmp/cli.phar"] },
+      config: {},
+      mainPhp: wrap(main),
+      ...options,
+    });
+  return { main, cli, execute };
+}
+
 describe("executeCliCommandInRuntime", () => {
+  it("mounts the core of the Omeka version that the site runs", async () => {
+    let prepared;
+    const { execute } = setup({
+      prepare: async (options) => {
+        prepared = options;
+      },
+    });
+    await execute({ omekaVersion: "4.2.1" });
+    assert.equal(prepared.omekaVersion, "4.2.1");
+  });
+
+  it("copies /persist back only when the caller asks for it", async () => {
+    const seen = [];
+    const { main, execute } = setup({ exitCode: 1 });
+    await execute({
+      shouldCopyBack: (exitCode) => {
+        seen.push(exitCode);
+        return false;
+      },
+    });
+    assert.deepEqual(seen, [1]);
+    assert.equal(main.readFileAsText("/persist/a.txt"), "before");
+
+    // The callers that do not say, the spawn handler among them, always copy.
+    await execute();
+    assert.equal(main.readFileAsText("/persist/a.txt"), "after");
+  });
+
+  it("writes and removes only what the command changed", async () => {
+    const { main, cli, execute } = setup();
+    main.FS.mkdirTree("/persist/files");
+    main.writeFile("/persist/files/photo.jpg", "same bytes");
+    main.writeFile("/persist/files/old.jpg", "old");
+    cli.cli = async () => {
+      cli.writeFile("/persist/a.txt", "AFTER!");
+      cli.writeFile("/persist/files/new.jpg", "new");
+      cli.unlink("/persist/files/old.jpg");
+      return streamedResponse();
+    };
+    const touched = [];
+    for (const method of ["writeFile", "unlink", "rmdir"]) {
+      const original = main[method];
+      main[method] = (path, ...rest) => {
+        touched.push(`${method} ${path}`);
+        return original(path, ...rest);
+      };
+    }
+    await execute();
+    // The journal saves again every file that is written.
+    assert.deepEqual(touched.sort(), [
+      "unlink /persist/files/old.jpg",
+      "writeFile /persist/a.txt",
+      "writeFile /persist/files/new.jpg",
+    ]);
+    assert.equal(main.readFileAsText("/persist/a.txt"), "AFTER!");
+  });
+
+  it("tells whether the command changed anything", async () => {
+    const { cli, execute } = setup();
+    assert.equal((await execute()).changed, true);
+    assert.equal(
+      (await execute({ shouldCopyBack: () => false })).changed,
+      false,
+    );
+    cli.cli = async () => streamedResponse();
+    assert.equal((await execute()).changed, false);
+    cli.cli = async () => {
+      cli.unlink("/persist/a.txt");
+      return streamedResponse();
+    };
+    assert.equal((await execute()).changed, true);
+  });
+
+  it("does not write into a database that the page has open", async () => {
+    const db = "/persist/mutable/db/omeka.mysql.sqlite";
+    const { main, cli, execute } = setup();
+    main.FS.mkdirTree("/persist/mutable/db");
+    for (const suffix of ["", "-wal", "-shm"]) {
+      main.writeFile(`${db}${suffix}`, `old${suffix}`);
+    }
+    const order = [];
+    for (const method of ["writeFile", "unlink"]) {
+      const original = main[method];
+      main[method] = (path, ...rest) => {
+        order.push(`${method} ${path.replace(db, "db")}`);
+        return original(path, ...rest);
+      };
+    }
+    cli.cli = async () => streamedResponse();
+    await execute();
+    assert.deepEqual(order, []);
+
+    // The WAL stays the same: it has to go too, or the page would go on
+    // writing into the one of the new database.
+    cli.cli = async () => {
+      cli.writeFile(db, "new");
+      return streamedResponse();
+    };
+    await execute();
+    assert.deepEqual(order.slice(0, 3), [
+      "unlink db",
+      "unlink db-wal",
+      "unlink db-shm",
+    ]);
+    assert.equal(order.filter((entry) => entry.startsWith("unl")).length, 3);
+    assert.equal(main.readFileAsText(db), "new");
+    assert.equal(main.readFileAsText(`${db}-wal`), "old-wal");
+  });
+
+  it("replaces a file by a folder, and a folder by a file", async () => {
+    const { main, cli, execute } = setup();
+    main.FS.mkdirTree("/persist/dir");
+    main.writeFile("/persist/dir/x", "x");
+    cli.cli = async () => {
+      cli.unlink("/persist/a.txt");
+      cli.FS.mkdirTree("/persist/a.txt");
+      cli.unlink("/persist/dir/x");
+      cli.rmdir("/persist/dir");
+      cli.writeFile("/persist/dir", "file");
+      return streamedResponse();
+    };
+    await execute();
+    assert.equal(main.isDir("/persist/a.txt"), true);
+    assert.equal(main.readFileAsText("/persist/dir"), "file");
+  });
+
+  it("writes the given files before the command starts", async () => {
+    const { cli, main, execute } = setup();
+    cli.FS.mkdirTree("/tmp");
+    const run = cli.cli;
+    cli.cli = async (...args) => {
+      assert.equal(cli.readFileAsText("/tmp/cli.phar"), "phar");
+      return run(...args);
+    };
+    await execute({
+      files: { "/tmp/cli.phar": new TextEncoder().encode("phar") },
+    });
+    assert.equal(main.fileExists("/tmp/cli.phar"), false);
+  });
+
+  it("releases the runtime after a success and after a failure", async () => {
+    const { cli, main, execute } = setup();
+    await execute();
+    assert.equal(cli.exits, 1);
+
+    cli.cli = async () => {
+      throw new Error("wasm trap");
+    };
+    await assert.rejects(execute(), /wasm trap/);
+    assert.equal(cli.exits, 2);
+    assert.equal(main.exits, 0);
+
+    globalThis.__cliStub.createPhpRuntime = () => ({
+      async refresh() {
+        throw new Error("no memory");
+      },
+    });
+    await assert.rejects(execute(), /no memory/);
+  });
+
   it("answers builtin commands without booting a runtime", async () => {
     globalThis.__cliStub = {
       createPhpRuntime: () => assert.fail("must not boot"),
@@ -109,6 +306,7 @@ describe("executeCliCommandInRuntime", () => {
     const result = await executeCliCommandInRuntime({
       appBaseUrl: "https://app.test/",
       blueprint: { title: "bp" },
+      corePrefetch: "manifest of the site",
       commandSpec: {
         kind: "php",
         argv: ["php", "/www/omeka/application/data/scripts/perform-job.php"],
@@ -121,7 +319,12 @@ describe("executeCliCommandInRuntime", () => {
       spawnOptions: { env: { FOO: "1" }, cwd: "/tmp" },
     });
 
-    assert.deepEqual(result, { stdout: "done\n", stderr: "warn", exitCode: 3 });
+    assert.deepEqual(result, {
+      stdout: "done\n",
+      stderr: "warn",
+      exitCode: 3,
+      changed: true,
+    });
     assert.equal(refreshed, true);
     assert.deepEqual(runtimeOptions.options, {
       appBaseUrl: "https://app.test/",
@@ -129,6 +332,7 @@ describe("executeCliCommandInRuntime", () => {
       phpCorsProxyUrl: "https://proxy.test/",
     });
     assert.equal(prepareArgs.runtimeId, "php84-omeka");
+    assert.equal(prepareArgs.corePrefetch, "manifest of the site");
     assert.deepEqual(prepareArgs.blueprint, { title: "bp" });
     assert.deepEqual(cliArgs.argv, [
       "php",
@@ -204,7 +408,12 @@ describe("executeCliCommandInRuntime", () => {
       mainPhp: wrap(main),
       runtime: undefined,
     });
-    assert.deepEqual(result, { stdout: "", stderr: "", exitCode: 0 });
+    assert.deepEqual(result, {
+      stdout: "",
+      stderr: "",
+      exitCode: 0,
+      changed: true,
+    });
     assert.equal(runtimeOptions.phpCorsProxyUrl, null);
     assert.deepEqual(options, {
       cwd: "/www/omeka",

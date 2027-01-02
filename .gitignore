@@ -9,6 +9,9 @@ assets/omeka/*
 !assets/omeka/.gitkeep
 assets/manifests/*
 !assets/manifests/.gitkeep
+
+# Omeka S CLI, downloaded by scripts/fetch-omeka-s-cli.mjs.
+assets/cli/
 .omc/
 
 # Generated build metadata (the deployment Build ID) — never committed.

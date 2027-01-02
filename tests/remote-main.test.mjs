@@ -325,10 +325,14 @@ test("registers the SW, boots the PHP worker and loads the scoped frame", async 
   assert.equal(frameLocation.reloads, 0);
   post({ kind: "capture-phpinfo" });
   post({ kind: "flush-persistence" });
+  post({ kind: "run-cli", id: "c1", command: "site:list", extra: 1 });
+  post({ kind: "cancel-cli", id: "c1" });
   post({ kind: "unknown" });
   assert.deepEqual(worker.posted.slice(1), [
     { kind: "capture-phpinfo" },
     { kind: "flush-persistence" },
+    { kind: "run-cli", id: "c1", command: "site:list" },
+    { kind: "cancel-cli", id: "c1" },
   ]);
 
   // A real BroadcastChannel echoes the frame's own "ready" to this page. When

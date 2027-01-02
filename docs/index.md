@@ -18,6 +18,7 @@ Use this documentation when you need to:
 - [Getting started](getting-started.md) for local setup, key files, and preview commands
 - [WordPress Playground](wordpress-playground.md) for the execution model and project-specific constraints
 - [`blueprint.json`](blueprint-json.md) for the schema, examples, validation steps, and maintenance guidance
+- [Omeka S CLI console](console.md) for the commands that run against the open site
 - [Development](development.md) for contributor workflows and docs publishing
 
 ## What this project does
