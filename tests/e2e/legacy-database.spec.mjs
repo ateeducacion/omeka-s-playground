@@ -123,7 +123,7 @@ test("a site saved on the native SQLite platform is converted, and its old datab
   await expectItems(page, "/admin/item?sort_by=id&sort_order=asc", TITLES);
   await expectItems(page, "/admin/item?fulltext_search=pingüino", [TITLES[0]]);
   const { driver, answers } = await probe(page, [
-    "SELECT name, role FROM user WHERE email = 'editor@example.com'",
+    "SELECT name, role FROM user WHERE email = 'editor@example.com' AND name = 'editora nunez'",
     "SELECT label, price, ratio FROM mysql_shim_probe ORDER BY id",
     // the table of the module kept its index and its foreign key
     "SELECT INDEX_NAME, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_NAME = 'mysql_shim_probe' AND INDEX_NAME = 'label'",

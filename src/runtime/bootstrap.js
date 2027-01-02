@@ -9,6 +9,7 @@ import {
   MYSQL_SHIM_AUTOLOAD_PATH,
   MYSQL_SHIM_PRELOAD_PATH,
   PHP_PRELOAD_DIR,
+  PLAYGROUND_DB_PATH,
 } from "../shared/database.js";
 import { parseRuntimeId } from "../shared/omeka-versions.js";
 import {
@@ -1512,6 +1513,14 @@ $result = [
   'available_drivers' => class_exists('PDO') ? PDO::getAvailableDrivers() : [],
   'php_ini' => @file_get_contents('/php.ini'),
 ];
+if (is_file('${PLAYGROUND_DB_PATH}') && filesize('${PLAYGROUND_DB_PATH}') > 0) {
+  try {
+    MysqlSqliteBridge\\Engine::open('${PLAYGROUND_DB_PATH}', ['database' => 'omeka', 'mysql_collations' => true])
+      ->migrateCollations(atomic: true);
+  } catch (MysqlSqliteBridge\\QueryException $e) {
+    $result['collation_error'] = $e->errno;
+  }
+}
 
 header('Content-Type: application/json');
 echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
@@ -1987,10 +1996,15 @@ export async function bootstrapOmeka({
     encoder.encode(buildProbeScript()),
   );
 
-  const probeResponse = await php.request(
-    new Request("https://playground.internal/playground-probe.php"),
-  );
-  const probeText = await probeResponse.text();
+  let probeText;
+  try {
+    const probeResponse = await php.request(
+      new Request("https://playground.internal/playground-probe.php"),
+    );
+    probeText = await probeResponse.text();
+  } finally {
+    await php.unlink(`${OMEKA_ROOT}/playground-probe.php`);
+  }
   let probe;
   try {
     probe = JSON.parse(probeText);
@@ -2001,6 +2015,15 @@ export async function bootstrapOmeka({
 
   if (!probe.available_drivers?.includes("sqlite")) {
     throw new Error(`SQLite probe failed: ${probeText}`);
+  }
+
+  if (probe.collation_error) {
+    publish(
+      probe.collation_error === 1062
+        ? "[warning] Two keys would be duplicates under MySQL text comparison. Both were kept. Edit one of the duplicate values and reload to retry."
+        : "[warning] Could not update text comparisons. Existing tables kept their original settings.",
+      0.62,
+    );
   }
 
   publish("Running automatic Omeka installer if needed.", 0.64);
