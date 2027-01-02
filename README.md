@@ -1,10 +1,9 @@
 # Omeka S Playground
 
+[![Tests](https://github.com/ateeducacion/omeka-s-playground/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ateeducacion/omeka-s-playground/actions/workflows/ci.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/ateeducacion/omeka-s-playground/graph/badge.svg)](https://codecov.io/gh/ateeducacion/omeka-s-playground)
 
-<p align="center">
-  <img src=".github/screenshot.png" alt="Omeka S Playground" width="600">
-</p>
+> Run a full Omeka S site in the browser — no server required.
 
 <p align="center">
   <a href="https://omeka-s-playground.pages.dev/" target="_blank" rel="noopener noreferrer">
@@ -14,7 +13,11 @@
 
 [Live demo](https://ateeducacion.github.io/omeka-s-playground/) · [Documentation](docs/) · [Blueprints](docs/blueprint-json.md)
 
-> Run a full Omeka S site in the browser — no server required.
+<p align="center">
+  <a href="https://ateeducacion.github.io/omeka-s-playground/">
+    <img src=".github/screenshot.png" alt="Omeka S Playground with the side panel open" width="800">
+  </a>
+</p>
 
 Omeka S Playground runs [Omeka S](https://omeka.org/s/) entirely in the browser using WebAssembly, powered by [WordPress Playground](https://github.com/WordPress/wordpress-playground)'s `@php-wasm/web` runtime. Every page load boots a fresh Omeka S instance — nothing is stored on disk and nothing leaves your browser.
 
