@@ -67,6 +67,8 @@ test("statements give what MySQL 8.4 gives", async ({ page, baseURL }) => {
       "SELECT ST_AsText(ST_Centroid(ST_ConvexHull(ST_Collect(Point(id, property_id))))) FROM mysql_shim_probe",
       [["POINT(2 1)"]],
     ],
+    // Equality must work without LIKE or an explicit COLLATE.
+    ["SELECT label FROM mysql_shim_probe WHERE label = 'album'", [["Álbum"]]],
     // texts, without minding the accents: rows, totals and order
     [
       "SELECT p.label FROM mysql_shim_probe p WHERE p.label LIKE '%album%'",

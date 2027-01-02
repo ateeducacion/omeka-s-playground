@@ -62,6 +62,7 @@ const DATABASE_INI = [
   'host = ""',
   'driverClass = "MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver"',
   `path = "${PLAYGROUND_DB_PATH}"`,
+  "driverOptions.mysql_collations = 1",
   'driverOptions.pragmas.0 = "journal_mode = WAL"',
   "",
 ].join("\n");
@@ -413,9 +414,9 @@ describe("bootstrapOmeka", () => {
       new RegExp(`\\$statePath = '${PLAYGROUND_CONFIG_PATH}';`),
     );
     assert.match(install, /'email' => 'admin@example\.com'/);
-    assert.match(
-      readText(ctx.raw, `${OMEKA_ROOT}/playground-probe.php`),
-      /PDO::getAvailableDrivers/,
+    assert.equal(
+      ctx.raw.FS.analyzePath(`${OMEKA_ROOT}/playground-probe.php`).exists,
+      false,
     );
 
     const paths = ctx.raw.runs.map((r) => `${r.method} ${r.relativeUri}`);
@@ -491,6 +492,23 @@ describe("bootstrapOmeka", () => {
     await assert.rejects(
       runBootstrap(ctx),
       /Unexpected Omeka bootstrap output: Fatal error: boom/,
+    );
+  });
+
+  it("reports conflicting keys without blocking access to the site", async () => {
+    const ctx = setup({
+      onRun: scriptedRun({
+        "/playground-probe.php": () => ({
+          body: '{"available_drivers":["sqlite"],"collation_error":1062}',
+        }),
+      }),
+    });
+    await runBootstrap(ctx);
+    assert.ok(
+      ctx.messages.some(
+        ({ message }) =>
+          message.startsWith("[warning]") && message.includes("duplicate"),
+      ),
     );
   });
 

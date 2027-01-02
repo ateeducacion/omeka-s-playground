@@ -210,6 +210,13 @@ Doctrine DBAL 2.13 driver ([ADR-0038](architecture/adr/ADR-0038-mysql-only-on-of
 - `database.ini` has `driverClass`, `path`
   (`/persist/mutable/db/omeka.mysql.sqlite`) and a pragma for the write-ahead log. The
   library keeps the statistics that SQLite needs to choose an index.
+- `driverOptions.mysql_collations` enables MySQL comparisons for new tables.
+  For example, an exact search for `Jose` also finds `José` in a Unicode
+  case-insensitive column. Before opening a saved site, the probe migrates its
+  tables in one transaction. If a key would become a duplicate, the log warns
+  the owner and both rows keep their original comparisons. Edit one value and
+  reload to retry. Modules should use Omeka’s connection so SQLite knows the
+  collations used in the indexes.
 - `/internal/shared/preload/mysql-shim.php` makes php-wasm load the library's
   autoloader before every web and CLI script.
 - `config/local.config.php` replaces the service `Omeka\Environment`, because

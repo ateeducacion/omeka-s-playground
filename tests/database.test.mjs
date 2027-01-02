@@ -42,6 +42,7 @@ describe("database (ADR-0038)", () => {
         'host = ""',
         'driverClass = "MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver"',
         'path = "/persist/mutable/db/omeka.mysql.sqlite"',
+        "driverOptions.mysql_collations = 1",
         'driverOptions.pragmas.0 = "journal_mode = WAL"',
         "",
       ].join("\n"),

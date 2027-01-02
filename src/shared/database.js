@@ -29,6 +29,7 @@ export function buildDatabaseIni() {
     'driverClass = "MysqlSqliteBridge\\Doctrine\\Dbal2\\Driver"',
     `path = "${PLAYGROUND_DB_PATH}"`,
     // The library's driver runs these before anything else.
+    "driverOptions.mysql_collations = 1",
     'driverOptions.pragmas.0 = "journal_mode = WAL"',
     "",
   ].join("\n");
