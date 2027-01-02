@@ -55,8 +55,8 @@ test("runs commands against the open site and keeps what they change", async ({
     "The page above was reloaded.",
   );
 
-  // Nor is it reloaded while another page is on its way. Both in one step: the
-  // command could end before a separate click.
+  // A page on its way is not lost. Either of the two can reach the worker first,
+  // and if it is the page, that page is the one reloaded.
   await page.locator("#console-input").fill('site:add "Second test"');
   await page.evaluate(() => {
     const site = document.querySelector("#site-frame").contentDocument;
@@ -66,7 +66,9 @@ test("runs commands against the open site and keeps what they change", async ({
   });
   const second = page.locator(".console__entry").last();
   await expect(second).toContainText("exit 0");
-  await expect(second).not.toContainText("The page above was reloaded.");
+  await expect(
+    app(page).getByRole("heading", { name: "Items", level: 1 }),
+  ).toBeVisible();
   await expect(page.locator("#address-input")).toHaveValue(/\/admin\/item/);
   await page.locator("#address-input").fill("/admin/site");
   await page.locator("#address-input").press("Enter");
